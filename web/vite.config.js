@@ -114,5 +114,24 @@ export default defineConfig(({ command, mode }) => {
       // `*.localhost` included (the dev proxy's worktree hosts). `true` let any
       // page open in the developer's browser read this server's responses.
     },
+    // `pnpm preview` serves the production build (docker-compose runs it in
+    // place of `pnpm dev`). The SPA is static here, so it needs the same backend
+    // routes the dev server proxies; without them /api/v1 and /ws/v1 would 404.
+    preview: {
+      host: '0.0.0.0',
+      port: 5173,
+      strictPort: true,
+      allowedHosts: allowedHosts.length ? allowedHosts : undefined,
+      proxy: {
+        '/api/v1': {
+          target: backendTarget,
+          changeOrigin: true,
+        },
+        '/ws/v1': {
+          target: backendTarget.replace(/^http/, 'ws'),
+          ws: true,
+        },
+      },
+    },
   }
 })
