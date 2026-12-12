@@ -1,0 +1,49 @@
+# Local deployment overlay — not part of the upstream repo.
+#
+# Three things this single-host install needs and a default install does not:
+#   * backend joins the new-api network so OPENAI_BASE_URL=http://new-api:3000/v1
+#     resolves to a container instead of the internet;
+#   * backend reaches Yahoo through the host's finance-relay: the domains are
+#     pinned to the host gateway and the host trust bundle (the only one that
+#     carries the relay's local CA) is mounted over the system and certifi
+#     bundles;
+#   * frontend accepts the reverse-proxy hostnames (Vite 8 host check).
+#
+# `docker-compose.override.yml` is a symlink to this file, so a plain
+# `docker compose up -d` loads it while the content stays version-controlled.
+#
+# Sandbox containers do NOT read this file: they are created through the Docker
+# API. The identical Yahoo routing lives in agent_config.yaml under
+# sandbox.docker — change both or the sandboxes go back to direct egress (429).
+services:
+  backend:
+    networks:
+      - default
+      - newapi
+    extra_hosts:
+      - "query1.finance.yahoo.com:host-gateway"
+      - "query2.finance.yahoo.com:host-gateway"
+    environment:
+      # News cache TTL: the general feed sits just above the 900 s poll interval
+      # (config.yaml news_poll.interval_seconds) so the polled buffer stays warm;
+      # per-ticker stays short to keep individual quotes fresh.
+      NEWS_GENERAL_TTL_SECONDS: "1500"
+      NEWS_TICKER_TTL_SECONDS: "900"
+      # Trust the host's certificate bundle, which has the finance-relay CA in it.
+      SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+      REQUESTS_CA_BUNDLE: /etc/ssl/certs/ca-certificates.crt
+      CURL_CA_BUNDLE: /etc/ssl/certs/ca-certificates.crt
+    volumes:
+      - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
+      # src/server/app/setup.py pins SSL to certifi.where(); give certifi the
+      # host bundle (public roots + the finance-relay local CA) too.
+      - /etc/ssl/certs/ca-certificates.crt:/app/.venv/lib/python3.13/site-packages/certifi/cacert.pem:ro
+
+  frontend:
+    environment:
+      VITE_DEV_ALLOWED_HOSTS: la.techcookie.dpdns.org,asgard.softshell-sargas.ts.net,asgard
+
+networks:
+  newapi:
+    name: new-api_new-api-network
+    external: true
