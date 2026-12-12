@@ -336,18 +336,16 @@ market_data:
       snapshot_markets: [cn] # realtime A-share quotes (equities; indices/ETFs
                              # fall through)
     - name: yfinance
-      markets: []                 # priority slot: non-US intraday only —
-      intraday_markets: [non-us]  # native session anchors incl. lunch gaps
+      markets: [all]         # Preferred: free, no API key (reaches Yahoo through
+                             # this host's finance relay)
     - name: fmp
       markets: [all]         # FMP — global coverage, catch-all fallback
-    - name: yfinance
-      markets: [all]         # Free fallback — no API key required
 
 # Ordered news provider chain — sequential fallback (no market routing).
 news_data:
   providers:
     - name: langalpha-data
-    - name: fmp
+    - name: tickertick     # free, no key; FMP moved out (news endpoint is plan-gated + daily quota)
     - name: yfinance
 
 # News refresh poller — keeps the GLOBAL feeds (curated "Top" + Market general)
@@ -358,7 +356,7 @@ news_data:
 # the cache TTL if the poller stops.
 news_poll:
   enabled: true
-  interval_seconds: 60     # How often to fetch the latest page
+  interval_seconds: 900    # 15 min — matches tickertick's CDN cache (s-maxage=900); 192 polls/day, far under its 10/min limit
   max_items: 100           # Rolling-buffer cap per feed
   feeds:
     - provider: tickertick # Curated "Top" feed (news:tickertick:general:<limit>)

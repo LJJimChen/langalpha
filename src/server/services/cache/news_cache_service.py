@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any
 
 from src.utils.cache.redis_cache import get_cache_client
 
 logger = logging.getLogger(__name__)
 
-# TTLs in seconds
-_GENERAL_TTL = 300  # 5 min for general news
-_TICKER_TTL = 180  # 3 min for ticker-specific news
+# TTLs in seconds. Env-overridable so the general TTL can be set just above the
+# news poller interval (news_poll.interval_seconds), keeping the polled buffer
+# warm instead of expiring between polls.
+_GENERAL_TTL = int(os.getenv("NEWS_GENERAL_TTL_SECONDS", "300"))  # default 5 min for general news
+_TICKER_TTL = int(os.getenv("NEWS_TICKER_TTL_SECONDS", "180"))  # default 3 min for ticker-specific news
 
 
 _MAX_ARTICLE_ID_LENGTH = 256

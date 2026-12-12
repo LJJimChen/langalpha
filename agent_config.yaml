@@ -12,8 +12,7 @@ llm:
   compaction: "" # blank → the model the turn runs
   fetch: ""         # blank → the background model
   fallback:
-    - "deepseek-flash"
-    - "glm-5.3"
+    - "mimo-v2.6-flash" # 本机网关模型（原 deepseek/glm 无 key，降级必失败）
 
 sandbox:
   # Provider selection: "daytona" or "e2b" (cloud), or "docker" (local).
@@ -355,8 +354,8 @@ crawler:
   backend: "router" # Options: "scrapling", "router" (adds PDF/YouTube/X extraction)
   # Stage-level concurrency caps (replace the old max_concurrent_crawls).
   # Tier 1 (curl_cffi) is cheap, Tier 2/3 (browsers) bound RAM at ~400MB each.
-  http_concurrency: 20    # Max concurrent Tier-1 HTTP fetches
-  browser_concurrency: 6  # Max concurrent Tier-2/3 browser fetches (~2.4GB RAM ceiling)
+  http_concurrency: 5     # Max concurrent Tier-1 HTTP fetches (lowered from 20: 3.7G RAM host)
+  browser_concurrency: 1  # Max concurrent Tier-2/3 browser fetches (~400MB each; lowered from 6)
   page_timeout: 60000 # Page load timeout in ms (overall, all tiers)
 
   # Circuit breaker settings — applied to both per-host and global infra breakers.
