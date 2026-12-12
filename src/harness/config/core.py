@@ -1079,6 +1079,11 @@ class DockerConfig(ResourceTieredConfig):
     # host. Anything else is Docker's own network mode or a network's name
     # ("none", "host", "default" for Docker's default bridge, where containers
     # reach one another).
+    # Extra /etc/hosts entries for sandbox containers, in Docker's
+    # ``"host:ip-or-host-gateway"`` form.  Network-reachability config that must
+    # live outside the image, e.g. routing a domain through a relay listening on
+    # the host gateway.
+    extra_hosts: list[str] = Field(default_factory=list)
     network_mode: str = "bridge"
     preview_proxy_ports: str = "13000-13009"
     preview_base_url: str | None = None

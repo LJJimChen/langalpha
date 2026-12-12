@@ -1226,9 +1226,13 @@ class DockerProvider(SandboxProvider):
 
         # host.docker.internal resolves natively on Docker Desktop but not on
         # Linux bridge networks; pin it so the egress relay's default base URL
-        # (see services/egress/reachability.py) works on both.
+        # (see services/egress/reachability.py) works on both.  Deployments can
+        # add their own entries (e.g. domains routed through a host-side relay).
         if self._config.network_mode != "none":
-            host_config["ExtraHosts"] = ["host.docker.internal:host-gateway"]
+            host_config["ExtraHosts"] = [
+                "host.docker.internal:host-gateway",
+                *self._config.extra_hosts,
+            ]
 
         # Publish proxy ports so preview URLs are reachable from the host, on
         # the configured address (loopback unless set otherwise), and on the

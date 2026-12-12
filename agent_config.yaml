@@ -132,7 +132,7 @@ sandbox:
   # Ignored when provider is "daytona" or "e2b". Override with DOCKER_SANDBOX_* env vars.
   docker:
     image: "langalpha-sandbox:latest" # Build with: docker build -f Dockerfile.sandbox -t langalpha-sandbox:latest .
-    memory_limit: "4g"
+    memory_limit: "1.5g" # lowered from 4g: the host has 3.7G total, so a 4g cap let the sandbox starve the host
     cpu_count: 2.0
     network_mode: "bridge" # "bridge" (default) or "none" for full isolation
     # Where preview ports are published. Loopback keeps them off the network;
@@ -142,8 +142,20 @@ sandbox:
     # publish_address: "127.0.0.1"
     dev_mode: false # true = bind-mount host dir (fast local dev, files shared instantly)
     # host_work_dir: "/tmp/langalpha-sandbox-work"  # Required when dev_mode is true
-    # volumes:  # Extra mounts in "host:container[:ro]" format
-    #   - "/data/datasets:/mnt/datasets:ro"
+    # Yahoo goes through the host-side finance-relay, same as the backend in
+    # docker-compose.override.yml: the domains resolve to the host gateway
+    # (OpenResty :443, routed by SNI) and the host trust bundle -- the only one
+    # carrying the finance-relay local CA -- replaces the image's bundles so
+    # yfinance/curl_cffi/requests all verify the relay. Without this, sandbox
+    # containers egress directly and Yahoo answers 429 (the host IP is blocked).
+    extra_hosts:
+      - "query1.finance.yahoo.com:host-gateway"
+      - "query2.finance.yahoo.com:host-gateway"
+    volumes: # Extra mounts in "host:container[:ro]" format
+      - "/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro"
+      # certifi target must already exist in the image (langalpha-sandbox ships
+      # it under python3.12 dist-packages); if the sandbox Python moves, update.
+      - "/etc/ssl/certs/ca-certificates.crt:/usr/local/lib/python3.12/dist-packages/certifi/cacert.pem:ro"
 
 mcp:
   # The servers that ship with LangAlpha are declared by the bundles under
