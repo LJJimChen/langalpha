@@ -14,15 +14,30 @@
 #
 # Sandbox containers do NOT read this file: they are created through the Docker
 # API. The identical Yahoo routing lives in agent_config.yaml under
-# sandbox.docker — change both or the sandboxes go back to direct egress (429).
+# sandbox.docker — change both or the sandboxes bypass the relay and egress
+# directly.
 services:
   backend:
     networks:
       - default
       - newapi
     extra_hosts:
+      # 行情源全部经 host 的 finance-relay（OpenResty :443 SNI → relay :19543）；
+      # 只有 yahoo 在中继里走 CF Worker，其余档位为 direct。
       - "query1.finance.yahoo.com:host-gateway"
       - "query2.finance.yahoo.com:host-gateway"
+      - "finance.yahoo.com:host-gateway"
+      - "qt.gtimg.cn:host-gateway"
+      - "web.ifzq.gtimg.cn:host-gateway"
+      - "ifzq.gtimg.cn:host-gateway"
+      - "datacenter-web.eastmoney.com:host-gateway"
+      - "push2.eastmoney.com:host-gateway"
+      - "push2his.eastmoney.com:host-gateway"
+      - "api.twelvedata.com:host-gateway"
+      - "quote.cnbc.com:host-gateway"
+      - "financialmodelingprep.com:host-gateway"
+      - "stock.finance.sina.com.cn:host-gateway"
+      - "public-api.baostock.com:host-gateway"
     environment:
       # News cache TTL: the general feed sits just above the 900 s poll interval
       # (config.yaml news_poll.interval_seconds) so the polled buffer stays warm;

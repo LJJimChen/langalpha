@@ -127,14 +127,26 @@ sandbox:
     dev_mode: false # true = bind-mount host dir (fast local dev, files shared instantly)
     # host_work_dir: "/tmp/langalpha-sandbox-work"  # Required when dev_mode is true
     # Yahoo goes through the host-side finance-relay, same as the backend in
-    # docker-compose.override.yml: the domains resolve to the host gateway
+    # docker-compose.local.yml: the domains resolve to the host gateway
     # (OpenResty :443, routed by SNI) and the host trust bundle -- the only one
     # carrying the finance-relay local CA -- replaces the image's bundles so
     # yfinance/curl_cffi/requests all verify the relay. Without this, sandbox
-    # containers egress directly and Yahoo answers 429 (the host IP is blocked).
+    # containers egress directly and bypass the relay.
     extra_hosts:
       - "query1.finance.yahoo.com:host-gateway"
       - "query2.finance.yahoo.com:host-gateway"
+      - "finance.yahoo.com:host-gateway"
+      - "qt.gtimg.cn:host-gateway"
+      - "web.ifzq.gtimg.cn:host-gateway"
+      - "ifzq.gtimg.cn:host-gateway"
+      - "datacenter-web.eastmoney.com:host-gateway"
+      - "push2.eastmoney.com:host-gateway"
+      - "push2his.eastmoney.com:host-gateway"
+      - "api.twelvedata.com:host-gateway"
+      - "quote.cnbc.com:host-gateway"
+      - "financialmodelingprep.com:host-gateway"
+      - "stock.finance.sina.com.cn:host-gateway"
+      - "public-api.baostock.com:host-gateway"
     volumes: # Extra mounts in "host:container[:ro]" format
       - "/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro"
       # certifi target must already exist in the image (langalpha-sandbox ships
