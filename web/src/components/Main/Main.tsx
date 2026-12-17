@@ -1,4 +1,4 @@
-import { Suspense, useEffect, type ReactNode } from 'react';
+import { Activity, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router';
 import type { QueryClient } from '@tanstack/react-query';
 import PageLoading from '@/components/PageLoading/PageLoading';
@@ -145,6 +145,13 @@ function Main() {
   useWarmSections();
   // Key by top-level path segment so /chat sub-routes share a key (no re-animation)
   const pageKey = location.pathname.split('/')[1] || 'dashboard';
+  // The dashboard stays mounted once visited, hidden by Activity while the
+  // user is on another route: a custom dashboard lives in an iframe, and
+  // unmounting the route reloads it every time the user comes back. Hidden
+  // effects stop (polls, sockets) while the DOM and the iframe stay alive.
+  const onDashboard = location.pathname.replace(/\/+$/, '') === '/dashboard';
+  const [dashboardMounted, setDashboardMounted] = useState(onDashboard);
+  if (onDashboard && !dashboardMounted) setDashboardMounted(true);
 
   // A chunk a deploy deleted rejects rather than stays pending, so Suspense
   // hands the throw straight up; without a boundary it reaches the root and
@@ -163,7 +170,6 @@ function Main() {
     <Suspense fallback={<PageLoading variant="pane" />}>
       <StaleBuildBoundary key={pageKey} variant="pane">
         <Routes location={location}>
-          <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/chat" element={<ChatAgent />} />
           <Route path="/chat/t/:threadId/:taskId" element={<ChatAgent />} />
           <Route path="/chat/t/:threadId" element={<ChatAgent />} />
@@ -183,6 +189,24 @@ function Main() {
     </Suspense>
   );
 
+  const dashboard = dashboardMounted ? (
+    <Activity mode={onDashboard ? 'visible' : 'hidden'}>
+      <div
+        style={
+          isMobile
+            ? { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }
+            : { height: '100%', minHeight: 0 }
+        }
+      >
+        <Suspense fallback={<PageLoading variant="pane" />}>
+          <StaleBuildBoundary key="dashboard" variant="pane">
+            <Dashboard />
+          </StaleBuildBoundary>
+        </Suspense>
+      </div>
+    </Activity>
+  ) : null;
+
   // On mobile, skip the fade: instant page switches feel snappier. The
   // wrapper is not cosmetic symmetry with the desktop branch below: it carries
   // the same `minHeight: 0`, which is the only thing that lets the route shrink
@@ -201,7 +225,8 @@ function Main() {
         <RulesUnknownBanner />
         <ClaudeCodeAnnouncement />
         <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-          {routes}
+          {dashboard}
+          {!onDashboard && routes}
         </div>
         <ContextOverflowPill />
       </div>
@@ -216,19 +241,22 @@ function Main() {
       {/* Keyed on the section so a new one mounts fresh. It swaps in at once:
           the page under it draws in its final frame, and a fade over that
           only delays it. */}
-      <div
-        key={pageKey}
-        // `minHeight: 0` is what lets flex actually shrink this when the
-        // banner takes part of the column. A flex item defaults to
-        // `min-height: auto`, so without it a tall route (the dashboard grid)
-        // refuses to go below its min-content height and hangs out of the
-        // shell instead. It only sizes THIS wrapper though: a route root that
-        // pins itself to the viewport instead of its container overflows the
-        // shrunken column by exactly the banner's height (see AGENTS.md).
-        style={{ height: '100%', minHeight: 0 }}
-      >
-        {routes}
-      </div>
+      {dashboard}
+      {!onDashboard && (
+        <div
+          key={pageKey}
+          // `minHeight: 0` is what lets flex actually shrink this when the
+          // banner takes part of the column. A flex item defaults to
+          // `min-height: auto`, so without it a tall route (the dashboard grid)
+          // refuses to go below its min-content height and hangs out of the
+          // shell instead. It only sizes THIS wrapper though: a route root that
+          // pins itself to the viewport instead of its container overflows the
+          // shrunken column by exactly the banner's height (see AGENTS.md).
+          style={{ height: '100%', minHeight: 0 }}
+        >
+          {routes}
+        </div>
+      )}
       <ContextOverflowPill />
     </div>
   );

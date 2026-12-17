@@ -193,8 +193,12 @@ function DashboardFrame({ dashboard, source, switcher, onSetAside }: DashboardFr
         })}
         {front === null && (
           // A cold computer takes a while: the read waits for it to start and
-          // for the app's command to answer on its port.
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
+          // for the app's command to answer on its port. Opaque so the
+          // frame's white initial canvas never shows through while it loads.
+          <div
+            className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center"
+            style={{ backgroundColor: 'var(--color-bg-page)' }}
+          >
             <Loader size={20} style={{ color: 'var(--color-accent-primary)' }} />
             <div className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
               {t(page ? 'customDashboard:startingPage' : 'customDashboard:starting', { name: title })}
