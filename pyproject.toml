@@ -84,6 +84,10 @@ dependencies = [
     "alembic>=1.15.0",
     "sqlalchemy>=2.0.0",
     "yfinance>=1.9.0",
+    # A-share daily and 5/15/30/60-minute bars, keyless. Used when the
+    # deployment has no LangAlpha Data URL (self-hosted OSS) and the chain needs
+    # another source for a symbol.
+    "baostock>=0.9.4",
     "matplotlib",
     "mplfinance==0.12.10b0",
     "tabulate",
