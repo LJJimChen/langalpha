@@ -65,6 +65,19 @@ _DECLARED: dict[str, _Declared] = {
     "langalpha-data": _Declared(PriceTreatment.SPLIT_ADJUSTED, Tier.REALTIME, Tier.REALTIME),
     "fmp": _Declared(PriceTreatment.SPLIT_ADJUSTED, Tier.REALTIME, Tier.REALTIME),
     "yfinance": _Declared(PriceTreatment.SPLIT_ADJUSTED, Tier.DELAYED_15M, Tier.DELAYED_15M),
+    # Tencent's free feed quotes the regular session (the US tape runs delayed
+    # for anonymous callers), and its only series here — HK/CN daily, qfq — is
+    # dividend-adjusted.
+    "tencent": _Declared(PriceTreatment.DIVIDEND_ADJUSTED, Tier.DELAYED_15M, Tier.DELAYED_15M),
+    # Sina's US daily history: split-adjusted closes, and only bars — its quote
+    # path is never used.
+    "sina": _Declared(PriceTreatment.SPLIT_ADJUSTED, Tier.DELAYED_15M, Tier.DELAYED_15M),
+    # baostock's daily equities/ETFs are qfq (前复权); it publishes no quotes.
+    "baostock": _Declared(PriceTreatment.DIVIDEND_ADJUSTED, Tier.DELAYED_15M, Tier.DELAYED_15M),
+    # Twelve Data's free plan is 15 minutes delayed on the US tape.
+    "twelvedata": _Declared(PriceTreatment.SPLIT_ADJUSTED, Tier.DELAYED_15M, Tier.DELAYED_15M),
+    # CNBC carries quotes only — the global index basket — and is cached/delayed.
+    "cnbc": _Declared(PriceTreatment.SPLIT_ADJUSTED, Tier.DELAYED_15M, Tier.DELAYED_15M),
     # CN daily is qfq (前复权): raw `daily` scaled by adj_factor/latest_factor,
     # so the series is dividend/split continuous. Minute path is near-realtime
     # (rt_min); the bar tier is the conservative floor across both. Its

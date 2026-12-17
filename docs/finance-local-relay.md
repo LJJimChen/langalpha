@@ -1,12 +1,13 @@
 # Yahoo through a host-side finance relay
 
 This deployment reaches Yahoo Finance through a relay that runs on the same
-host, because the machine's own egress IP is blocked by Yahoo (every request
-answers `429 Too Many Requests`, from any resolver and any Yahoo edge IP). The
-relay itself lives outside this repo — see the `mimo-relay` repo, `docs/finance-local-intercept.md`.
+host, so the backend and every sandbox take the same egress path and Yahoo
+traffic can use the relay's worker or direct tier. The relay itself lives
+outside this repo — see the `mimo-relay` repo,
+`docs/finance-local-intercept.md`.
 
 Nothing here is needed for a default install; without it the app talks to Yahoo
-directly and works as long as the egress IP is not blocked.
+directly.
 
 ## The chain
 
@@ -45,8 +46,8 @@ so the system bundle alone is not enough.
 (`src/ptc_agent/core/sandbox/providers/docker.py`) and never read compose. The
 same routing is declared in `agent_config.yaml` under `sandbox.docker`
 (`extra_hosts` + `volumes`), merged into the container's `ExtraHosts` at create
-time. Change one side without the other and the sandboxes silently fall back to
-direct egress, where Yahoo answers 429.
+time. Change one side without the other and the sandboxes silently bypass the
+relay and egress directly.
 
 The `certifi` mount path in `agent_config.yaml` names the sandbox image's Python
 (`/usr/local/lib/python3.12/dist-packages/certifi/cacert.pem`). If
@@ -76,10 +77,11 @@ docker compose exec backend curl -so /dev/null -w '%{http_code} %{remote_ip}\n' 
   -A 'Mozilla/5.0 Chrome/131' \
   'https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=1d&interval=1d'
 
-# sandbox: same, from inside the sandbox container; expect rows, not YFRateLimitError
+# sandbox: same, from inside the sandbox container; expect rows
 docker exec <sandbox-container> python -c \
   "import yfinance as yf; print(len(yf.Ticker('AAPL').history(period='5d')))"
 ```
 
-Both should return `200` / a row count. `429` means the request went direct;
-`SSL: CERTIFICATE_VERIFY_FAILED` means the CA mount is missing.
+Both should return `200` / a row count. `SSL: CERTIFICATE_VERIFY_FAILED` means
+the CA mount is missing; an empty row count means the request did not reach
+Yahoo.

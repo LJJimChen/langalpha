@@ -262,20 +262,39 @@ redis:
 # once per request.
 market_data:
   providers:
-    - name: langalpha-data
-      markets: [us]          # US equities only
-    - name: tushare
-      markets: [cn]          # A-share daily bars (qfq-adjusted), served by ginlix-data
-      intraday_markets: []   # ginlix-data's minute history is short, so intraday
-                             # stays on the fallbacks; the probe ruleset
-                             # (data_routing.yaml) can override this
-      snapshot_markets: [cn] # realtime A-share quotes (equities; indices/ETFs
-                             # fall through)
     - name: yfinance
-      markets: [all]         # Preferred: free, no API key (reaches Yahoo through
-                             # this host's finance relay)
+      markets: [all]          # First: free, no API key (reaches Yahoo through
+                              # this host's finance relay)
+    - name: langalpha-data
+      markets: [us]           # US equities only
+    - name: tushare
+      markets: [cn]           # A-share daily bars (qfq-adjusted), served by ginlix-data
+      intraday_markets: []    # ginlix-data's minute history is short, so intraday
+                              # stays on the fallbacks; the probe ruleset
+                              # (data_routing.yaml) can override this
+      snapshot_markets: [cn]  # realtime A-share quotes (equities; indices/ETFs
+                              # fall through)
+    - name: tencent
+      markets: [us, hk, cn]   # 免费无 key：三地批量报价；港A日线（qfq）+ 分钟线
+      intraday_markets: [hk, cn]  # A股 mkline 多日 1–60 分钟；港股仅当日 1 分钟
+      daily_markets: [hk, cn] # 美股日线该接口只回最近一根，故不启用
+    - name: baostock
+      markets: [cn]           # 免 key：A股日线（前复权）+ 5/15/30/60 分钟
+      snapshot_markets: []    # 只发历史，不提供实时报价
+    - name: twelvedata
+      markets: [us]           # 需 TWELVE_DATA_API_KEY；免费 800 次/天、8 次/分
+    - name: cnbc
+      markets: []             # 免 key：全球指数快照兜底（RUT/N225/FTSE/DAX/CAC/STOXX50/VIX）
+      daily_markets: []
+      intraday_markets: []
+      snapshot_markets: [us, hk, jp, uk, eu]
     - name: fmp
-      markets: [all]         # FMP — global coverage, catch-all fallback
+      markets: [all]          # FMP — global coverage, catch-all fallback
+    - name: sina
+      markets: [us]           # 免费无 key：美股日线全历史（FMP 免费套餐拒绝 ETF）
+      intraday_markets: []
+      snapshot_markets: []
+      daily_markets: [us]
 
 # Ordered news provider chain — sequential fallback (no market routing).
 news_data:

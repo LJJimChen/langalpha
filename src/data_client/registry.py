@@ -53,6 +53,31 @@ def _yfinance_available() -> bool:
         return False
 
 
+def _tencent_available() -> bool:
+    return True  # free, keyless API
+
+
+def _sina_available() -> bool:
+    return True  # free, keyless API
+
+
+def _baostock_available() -> bool:
+    try:
+        import baostock  # noqa: F401
+
+        return True
+    except ImportError:
+        return False
+
+
+def _cnbc_available() -> bool:
+    return True  # public quote endpoint, no key
+
+
+def _twelvedata_available() -> bool:
+    return bool(os.getenv("TWELVE_DATA_API_KEY"))
+
+
 def _tickertick_available() -> bool:
     return True  # free, keyless API
 
@@ -105,6 +130,36 @@ async def _build_yfinance_source() -> MarketDataSource:
     return YFinanceDataSource()
 
 
+async def _build_tencent_source() -> MarketDataSource:
+    from .tencent.data_source import TencentDataSource
+
+    return TencentDataSource()
+
+
+async def _build_sina_source() -> MarketDataSource:
+    from .sina.data_source import SinaDataSource
+
+    return SinaDataSource()
+
+
+async def _build_baostock_source() -> MarketDataSource:
+    from .baostock.data_source import BaostockDataSource
+
+    return BaostockDataSource()
+
+
+async def _build_cnbc_source() -> MarketDataSource:
+    from .cnbc.data_source import CnbcDataSource
+
+    return CnbcDataSource()
+
+
+async def _build_twelvedata_source() -> MarketDataSource:
+    from .twelvedata.data_source import TwelveDataSource
+
+    return TwelveDataSource()
+
+
 async def _build_yfinance_news_source() -> NewsDataSource:
     from .yfinance.news_source import YFinanceNewsSource
 
@@ -132,6 +187,11 @@ _SOURCE_REGISTRY: dict[str, tuple[Any, Any]] = {
     "langalpha-data": (_ginlix_data_available, _build_ginlix_data_source),
     "tushare": (_ginlix_data_available, _build_tushare_source),
     "fmp": (_fmp_available, _build_fmp_source),
+    "tencent": (_tencent_available, _build_tencent_source),
+    "sina": (_sina_available, _build_sina_source),
+    "baostock": (_baostock_available, _build_baostock_source),
+    "cnbc": (_cnbc_available, _build_cnbc_source),
+    "twelvedata": (_twelvedata_available, _build_twelvedata_source),
     "yfinance": (_yfinance_available, _build_yfinance_source),
 }
 
