@@ -18,8 +18,8 @@ name: Desktop Nightly
 # HOSTED_DOWNLOAD_PAGE, as `desktop-release` holds them.
 
 on:
-  schedule:
-    - cron: "17 7 * * *"
+  # Disabled the nightly schedule in this fork; the workflow can still be run
+  # manually from the Actions tab.
   workflow_dispatch:
     inputs:
       force:
