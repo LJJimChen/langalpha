@@ -12,57 +12,8 @@ name: Sandbox Integration Tests
 # fork-integration.yml keeps the same list for forks;
 # tests/unit/ci/test_workflow_paths.py fails when the two drift.
 on:
-  pull_request:
-    branches: [main]
-    paths: &daytona_paths
-      - src/harness/core/**
-      - src/harness/config/**
-      - src/harness/agent/backends/**
-      - src/harness/agent/filesystem_routes.py
-      - src/server/agent_files/**
-      - src/harness/agent/middleware/skills/**
-      - src/server/app/computers*.py
-      - src/server/app/workspace_files/**
-      - src/server/app/workspace_sandbox.py
-      - src/server/contracts/computer_errors.py
-      - src/server/database/computer.py
-      - src/server/database/computer_names.py
-      - src/server/database/computer_root.py
-      - src/server/database/computer_spec_change.py
-      - src/server/database/workspace*.py
-      - src/server/handlers/chat/attachments.py
-      - src/server/services/computer_manager/**
-      - src/server/services/persistence/**
-      - src/server/services/platform_secret_rollout.py
-      - src/server/services/thread_agent.py
-      - src/server/services/toolset.py
-      - src/server/services/toolset_sweep.py
-      - src/server/services/warm_files.py
-      - src/server/services/workspace_file_containment.py
-      - src/server/services/workspace_files.py
-      - src/server/ports/workspace_layout.py
-      - src/server/services/workspace_manager.py
-      - src/server/utils/multimodal_context.py
-      - src/server/utils/secret_redactor.py
-      - Dockerfile.sandbox
-      - docker-compose.yml
-      - libs/market-protocol/**
-      - libs/chartkit/**
-      - pyproject.toml
-      - uv.lock
-      - tests/conftest.py
-      - tests/computer_manager_patch.py
-      - tests/integration/conftest.py
-      - tests/integration/sandbox/**
-      - tests/integration/test_message_hot_path.py
-      - scripts/ci/hotpath_comment.py
-      - scripts/ci/metrics_comment.py
-      - .github/workflows/sandbox-integration.yml
-  push:
-    branches: [main]
-    paths: *daytona_paths
-  schedule:
-    - cron: "23 7 * * *"
+  # Disabled automatic triggers (push, pull_request, schedule) in this fork.
+  # The workflow can still be run manually from the Actions tab.
   workflow_dispatch:
     inputs:
       providers:
