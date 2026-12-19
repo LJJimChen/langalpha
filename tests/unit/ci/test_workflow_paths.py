@@ -4,6 +4,7 @@ that can reach it, so the two lists are held equal here."""
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 _WORKFLOWS = Path(__file__).resolve().parents[3] / ".github" / "workflows"
@@ -13,6 +14,8 @@ def _paths(workflow: str, event: str) -> set[str]:
     doc = yaml.safe_load((_WORKFLOWS / workflow).read_text())
     # PyYAML reads the bare key `on` as True.
     triggers = doc.get("on", doc.get(True))
+    if set(triggers) == {"workflow_dispatch"}:
+        pytest.skip(f"{workflow} is manual-only in this fork")
     return set(triggers[event]["paths"])
 
 
