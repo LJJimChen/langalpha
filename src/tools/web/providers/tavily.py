@@ -2,13 +2,14 @@
 deep research (/research, async poll).
 
 API docs: https://docs.tavily.com — auth via ``Authorization: Bearer``
-(TAVILY_API_KEY). Search bills per request by depth: ultra-fast, fast and
-basic one credit, advanced two. Fetch returns raw page markdown only (no
-objective support, so extraction happens through the llm policy).
+(TAVILY_API_KEY, or a comma-separated pool of them, spread round-robin with a
+cooldown on keys the API refuses). Search bills per request by depth:
+ultra-fast, fast and basic one credit, advanced two. Fetch returns raw page
+markdown only (no objective support, so extraction happens through the llm
+policy).
 """
 
 import logging
-import os
 import time
 from typing import Any, Dict, Tuple
 
@@ -24,12 +25,12 @@ from src.tools.web.providers._shared import (
     iso_date,
     missing_key_error,
     poll_until_terminal,
-    provider_key,
     report_or_empty,
     request_json,
     result_list,
     search_json,
 )
+from src.tools.web.providers._tavily_keys import TavilyKey, get_tavily_key_pool
 from src.tools.web.types import (
     FetchRequest,
     FetchResponse,
@@ -57,8 +58,8 @@ class TavilyFetchAdapter:
     name = "tavily"
 
     async def fetch(self, req: FetchRequest, native_params: Dict[str, Any]) -> FetchResponse:
-        api_key = os.getenv("TAVILY_API_KEY")
-        if not api_key:
+        pool = get_tavily_key_pool()
+        if pool is None:
             err = missing_key_error("TAVILY_API_KEY not found in environment variables")
             return error_response(req.urls, err, self.name)
 
@@ -67,18 +68,24 @@ class TavilyFetchAdapter:
             "extract_depth": native_params.get("extract_depth", "basic"),
             "format": "markdown",
         }
-        try:
-            data = await request_json(
+
+        async def _extract(key: TavilyKey) -> Dict[str, Any]:
+            return await request_json(
                 "POST",
                 f"{_BASE_URL}/extract",
                 provider="Tavily",
                 headers={
-                    "Authorization": f"Bearer {api_key}",
+                    "Authorization": f"Bearer {key.value}",
                     "Content-Type": "application/json",
                 },
                 json_body=payload,
                 timeout=_TIMEOUT,
             )
+
+        try:
+            data = await pool.execute(_extract)
+        except WebToolError as e:
+            return error_response(req.urls, e.error, self.name)
         except httpx.HTTPError as e:
             return error_response(req.urls, error_from_httpx(e), self.name)
 
@@ -113,15 +120,11 @@ class TavilyResearchAdapter:
     async def research(
         self, req: ResearchRequest, native_params: Dict[str, Any]
     ) -> ResearchResult:
-        api_key = os.getenv("TAVILY_API_KEY")
-        if not api_key:
+        pool = get_tavily_key_pool()
+        if pool is None:
             raise WebToolError(
                 missing_key_error("TAVILY_API_KEY not found in environment variables")
             )
-        headers = {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        }
         payload: Dict[str, Any] = {
             "input": req.query,
             "model": native_params.get("model", "mini"),
@@ -130,15 +133,31 @@ class TavilyResearchAdapter:
             payload["output_schema"] = req.output_schema
 
         start_time = time.time()
-        try:
-            data = await request_json(
+        # The run is bound to the key that started it, so the polls use the same
+        # one rather than rotating through the pool.
+        chosen: Dict[str, TavilyKey] = {}
+
+        async def _start(key: TavilyKey) -> Dict[str, Any]:
+            result = await request_json(
                 "POST",
                 f"{_BASE_URL}/research",
                 provider="Tavily",
-                headers=headers,
+                headers={
+                    "Authorization": f"Bearer {key.value}",
+                    "Content-Type": "application/json",
+                },
                 json_body=payload,
                 timeout=_TIMEOUT,
             )
+            chosen["key"] = key
+            return result
+
+        try:
+            data = await pool.execute(_start)
+            headers = {
+                "Authorization": f"Bearer {chosen['key'].value}",
+                "Content-Type": "application/json",
+            }
             request_id = data.get("request_id")
             if not request_id:
                 raise WebToolError(
@@ -316,11 +335,18 @@ class TavilySearchAdapter:
             payload["language"] = req.language
             payload["filter_by_language"] = True
 
-        data = await search_json(
-            "POST", f"{_BASE_URL}/search", provider="Tavily", timeout=_TIMEOUT,
-            json_body=payload,
-            headers={"Authorization": f"Bearer {provider_key(self.name)}"},
-        )
+        pool = get_tavily_key_pool()
+        if pool is None:
+            raise WebToolError(missing_key_error("TAVILY_API_KEY is not set"))
+
+        async def _search(key: TavilyKey) -> Dict[str, Any]:
+            return await search_json(
+                "POST", f"{_BASE_URL}/search", provider="Tavily", timeout=_TIMEOUT,
+                json_body=payload,
+                headers={"Authorization": f"Bearer {key.value}"},
+            )
+
+        data = await pool.execute(_search)
         results = tuple(
             SearchResult(
                 title=item.get("title") or "",
