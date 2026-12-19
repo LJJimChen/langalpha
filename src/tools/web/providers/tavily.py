@@ -3,12 +3,11 @@ and deep research (/research, async poll).
 
 Search goes through AsyncTavilyClient; fetch returns raw page markdown only —
 no objective support, so extraction happens through the llm policy. All read
-TAVILY_API_KEY.
+TAVILY_API_KEY (a single key or a comma-separated pool).
 """
 
 import asyncio
 import logging
-import os
 import time
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
@@ -33,6 +32,10 @@ from src.tools.web.providers._shared import (
     search_failed,
     search_refusal,
 )
+from src.tools.web.providers._tavily_keys import (
+    TavilyKey,
+    get_tavily_key_pool,
+)
 from src.tools.web.types import (
     FetchRequest,
     FetchResponse,
@@ -49,6 +52,7 @@ logger = logging.getLogger(__name__)
 
 _BASE_URL = "https://api.tavily.com"
 _TIMEOUT = 60.0
+_SEARCH_CLIENTS: Dict[str, AsyncTavilyClient] = {}
 
 
 def _filter_artifact_for_frontend(raw_results: Dict) -> Dict:
@@ -94,11 +98,17 @@ class TavilySearchWrapper:
         api_key: Optional[str] = None,
         country: Optional[str] = None,
     ):
-        self._api_key = api_key or os.environ.get("TAVILY_API_KEY", "")
-        if not self._api_key:
+        self._pool = get_tavily_key_pool(api_key)
+        if self._pool is None:
             raise ValueError("TAVILY_API_KEY not provided or found in environment")
-        self._client = AsyncTavilyClient(api_key=self._api_key)
         self._country = country
+
+    def _client_for(self, key: TavilyKey) -> AsyncTavilyClient:
+        client = _SEARCH_CLIENTS.get(key.digest)
+        if client is None:
+            client = AsyncTavilyClient(api_key=key.value)
+            _SEARCH_CLIENTS[key.digest] = client
+        return client
 
     async def raw_results(
         self,
@@ -157,7 +167,10 @@ class TavilySearchWrapper:
                     f"but topic='{topic}' was specified"
                 )
 
-        return await self._client.search(**kwargs)
+        async def _search(key: TavilyKey) -> Dict:
+            return await self._client_for(key).search(**kwargs)
+
+        return await self._pool.execute(_search)
 
     async def clean_results_with_images(
         self, raw_results: Dict[str, List[Dict]]
@@ -260,8 +273,8 @@ class TavilyFetchAdapter:
     name = "tavily"
 
     async def fetch(self, req: FetchRequest, native_params: Dict[str, Any]) -> FetchResponse:
-        api_key = os.getenv("TAVILY_API_KEY")
-        if not api_key:
+        pool = get_tavily_key_pool()
+        if pool is None:
             err = missing_key_error("TAVILY_API_KEY not found in environment variables")
             return error_response(req.urls, err, self.name)
 
@@ -270,18 +283,24 @@ class TavilyFetchAdapter:
             "extract_depth": native_params.get("extract_depth", "basic"),
             "format": "markdown",
         }
-        try:
-            data = await request_json(
+
+        async def _extract(key: TavilyKey) -> Dict[str, Any]:
+            return await request_json(
                 "POST",
                 f"{_BASE_URL}/extract",
                 provider="Tavily",
                 headers={
-                    "Authorization": f"Bearer {api_key}",
+                    "Authorization": f"Bearer {key.value}",
                     "Content-Type": "application/json",
                 },
                 json_body=payload,
                 timeout=_TIMEOUT,
             )
+
+        try:
+            data = await pool.execute(_extract)
+        except WebToolError as e:
+            return error_response(req.urls, e.error, self.name)
         except httpx.HTTPError as e:
             return error_response(req.urls, error_from_httpx(e), self.name)
 
@@ -316,15 +335,11 @@ class TavilyResearchAdapter:
     async def research(
         self, req: ResearchRequest, native_params: Dict[str, Any]
     ) -> ResearchResult:
-        api_key = os.getenv("TAVILY_API_KEY")
-        if not api_key:
+        pool = get_tavily_key_pool()
+        if pool is None:
             raise WebToolError(
                 missing_key_error("TAVILY_API_KEY not found in environment variables")
             )
-        headers = {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        }
         payload: Dict[str, Any] = {
             "input": req.query,
             "model": native_params.get("model", "mini"),
@@ -333,15 +348,29 @@ class TavilyResearchAdapter:
             payload["output_schema"] = req.output_schema
 
         start_time = time.time()
-        try:
-            data = await request_json(
+        chosen: Dict[str, TavilyKey] = {}
+
+        async def _start(key: TavilyKey) -> Dict[str, Any]:
+            result = await request_json(
                 "POST",
                 f"{_BASE_URL}/research",
                 provider="Tavily",
-                headers=headers,
+                headers={
+                    "Authorization": f"Bearer {key.value}",
+                    "Content-Type": "application/json",
+                },
                 json_body=payload,
                 timeout=_TIMEOUT,
             )
+            chosen["key"] = key
+            return result
+
+        try:
+            data = await pool.execute(_start)
+            headers = {
+                "Authorization": f"Bearer {chosen['key'].value}",
+                "Content-Type": "application/json",
+            }
             request_id = data.get("request_id")
             if not request_id:
                 raise WebToolError(
