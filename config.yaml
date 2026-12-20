@@ -326,22 +326,19 @@ redis:
 # cells it measured; the sandbox follows this list.
 market_data:
   providers:
+    - name: tencent
+      markets: [cn]           # A-shares first: one free, keyless feed carrying
+                              # realtime batch quotes, qfq daily bars and
+                              # mainland minute bars
     - name: yfinance
-      markets: [all]          # First: free, no API key (reaches Yahoo through
-                              # this host's finance relay)
+      markets: [all]          # First for US/HK (reaches Yahoo through this
+                              # host's finance relay); second for A-shares
+    - name: eastmoney
+      markets: [cn]           # 免 key：A股日线（前复权）+ 分钟线 + 实时报价
     - name: langalpha-data
       markets: [us]           # US equities only
-    - name: tushare
-      markets: [cn]           # A-share daily bars (qfq-adjusted), served by ginlix-data
-      intraday_markets: []    # ginlix-data's minute history is short, so intraday
-                              # stays on the fallbacks; the probe ruleset
-                              # (data_routing.yaml) can override this
-      snapshot_markets: [cn]  # realtime A-share quotes (equities; indices/ETFs
-                              # fall through)
     - name: tencent
-      markets: [us, hk, cn]   # 免费无 key：三地批量报价；港A日线（qfq）+ 分钟线
-      intraday_markets: [hk, cn]  # A股 mkline 多日 1–60 分钟；港股仅当日 1 分钟
-      daily_markets: [hk, cn] # 美股日线该接口只回最近一根，故不启用
+      markets: [us, hk]       # the same feed, in its old position for US/HK
     - name: baostock
       markets: [cn]           # 免 key：A股日线（前复权）+ 5/15/30/60 分钟
       snapshot_markets: []    # 只发历史，不提供实时报价

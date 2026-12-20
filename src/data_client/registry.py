@@ -57,6 +57,10 @@ def _tencent_available() -> bool:
     return True  # free, keyless API
 
 
+def _eastmoney_available() -> bool:
+    return True  # free, keyless API
+
+
 def _sina_available() -> bool:
     return True  # free, keyless API
 
@@ -143,6 +147,12 @@ async def _build_tencent_source() -> MarketDataSource:
     return TencentDataSource()
 
 
+async def _build_eastmoney_source() -> MarketDataSource:
+    from .eastmoney.data_source import EastmoneyDataSource
+
+    return EastmoneyDataSource()
+
+
 async def _build_sina_source() -> MarketDataSource:
     from .sina.data_source import SinaDataSource
 
@@ -195,6 +205,7 @@ _SOURCE_REGISTRY: dict[str, tuple[Any, Any]] = {
     "tushare": (_langalpha_data_available, _build_tushare_source),
     "fmp": (_fmp_available, _build_fmp_source),
     "tencent": (_tencent_available, _build_tencent_source),
+    "eastmoney": (_eastmoney_available, _build_eastmoney_source),
     "sina": (_sina_available, _build_sina_source),
     "baostock": (_baostock_available, _build_baostock_source),
     "cnbc": (_cnbc_available, _build_cnbc_source),

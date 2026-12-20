@@ -281,11 +281,16 @@ async def test_the_shipped_chain_is_unchanged(_registry):
         )
 
     assert [(e.name, *kinds(e)) for e in chain.entries] == [
-        ("langalpha-data", ["us"], None, None, None),
-        ("tushare", ["cn"], [], None, ["cn"]),
-        ("yfinance", [], ["non-us"], None, None),
-        ("fmp", ["all"], None, None, None),
+        ("tencent", ["cn"], None, None, None),
         ("yfinance", ["all"], None, None, None),
+        ("eastmoney", ["cn"], None, None, None),
+        ("langalpha-data", ["us"], None, None, None),
+        ("tencent", ["hk", "us"], None, None, None),
+        ("baostock", ["cn"], None, None, []),
+        ("twelvedata", ["us"], None, None, None),
+        ("cnbc", [], [], [], ["eu", "hk", "jp", "uk", "us"]),
+        ("fmp", ["all"], None, None, None),
+        ("sina", ["us"], [], ["us"], []),
     ]
     assert not any(isinstance(e.source, LangAlphaDataBarsSource) and e.name != "tushare"
                    for e in chain.entries)

@@ -77,6 +77,9 @@ _DECLARED: dict[str, _Declared] = {
     "sina": _Declared(PriceTreatment.SPLIT_ADJUSTED, Tier.DELAYED_15M, Tier.DELAYED_15M),
     # baostock's daily equities/ETFs are qfq (前复权); it publishes no quotes.
     "baostock": _Declared(PriceTreatment.DIVIDEND_ADJUSTED, Tier.DELAYED_15M, Tier.DELAYED_15M),
+    # East Money's mainland feed: qfq klines (daily and minute) and a realtime
+    # print, as Tencent's is.
+    "eastmoney": _Declared(PriceTreatment.DIVIDEND_ADJUSTED, Tier.DELAYED_15M, Tier.DELAYED_15M),
     # Twelve Data's free plan is 15 minutes delayed on the US tape.
     "twelvedata": _Declared(PriceTreatment.SPLIT_ADJUSTED, Tier.DELAYED_15M, Tier.DELAYED_15M),
     # CNBC carries quotes only — the global index basket — and is cached/delayed.
