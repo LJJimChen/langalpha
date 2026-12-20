@@ -128,7 +128,8 @@ import { useDeckComposer } from './artifactComments/useDeckComposer';
 import { packCommentOpeners } from './artifactComments/commentTargets';
 import { useTrayFold } from './chatView/useTrayFold';
 import { ErrorBanner } from '@/components/ui/error-banner';
-import { motion, AnimatePresence, type PanInfo } from '@/lib/framer';
+import { motion, AnimatePresence, useDragControls, type PanInfo } from '@/lib/framer';
+import { isSwipeRightDismiss, startsAtLeftEdge } from '@/lib/panelSwipe';
 import { DURATION, EASE_COLLAPSE, SPRING_FOLD, TWEEN } from '@/lib/motion';
 import { MobileBottomSheet } from '@/components/ui/mobile-bottom-sheet';
 import { preloadableLazy } from '@/lib/lazyWithMotion';
@@ -1176,6 +1177,9 @@ function ChatView({ workspaceId, threadId, initialTaskId, onBack, workspaceName:
     mainAgent: activeAgentId === 'main', queuedComments: commentDeck.comments, running: isLoading, waiting: !!pendingInterrupt, reads: coverReads,
   });
   const deckComposer = useDeckComposer(chatInputRef);
+  // The mobile file panel only starts a drag from the left edge, as Safari's
+  // back gesture does, so a horizontal pan inside the content never moves it.
+  const filePanelDragControls = useDragControls();
   const openArtifactComment = useMemo(
     () => ({ file: handleOpenArtifactComment, ...packCommentOpeners(handleOpenArtifactComment) }),
     [handleOpenArtifactComment],
@@ -2337,10 +2341,18 @@ function ChatView({ workspaceId, threadId, initialTaskId, onBack, workspaceName:
             onAnimationComplete={onSheetLanded}
             // A tab that pans with the same rightward swipe (a chart) closes by its button.
             drag={packTabView(activeTabKind)?.pans ? false : 'x'}
+            dragControls={filePanelDragControls}
+            dragListener={false}
+            onPointerDown={(e) => {
+              if (packTabView(activeTabKind)?.pans) return;
+              const left = e.currentTarget.getBoundingClientRect().left;
+              if (startsAtLeftEdge(e.clientX, left)) filePanelDragControls.start(e);
+            }}
+            dragDirectionLock
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={{ left: 0, right: 0.5 }}
             onDragEnd={(_: unknown, info: PanInfo) => {
-              if (info.velocity.x > 300 || info.offset.x > 120) {
+              if (isSwipeRightDismiss(info)) {
                 leaveFiles(() => {
                   setRightPanelType(null);
                   popPanelHistory();

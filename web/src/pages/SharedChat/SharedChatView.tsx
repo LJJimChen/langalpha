@@ -2,7 +2,8 @@ import { BRAND_NAME } from '@/config/brand';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Link } from 'react-router';
 import { ArrowLeft, PanelRight } from 'lucide-react';
-import { motion, type PanInfo } from '@/lib/framer';
+import { motion, useDragControls, type PanInfo } from '@/lib/framer';
+import { isSwipeRightDismiss, startsAtLeftEdge } from '@/lib/panelSwipe';
 import { TWEEN } from '@/lib/motion';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Loader } from '@/components/ui/loader';
@@ -112,6 +113,9 @@ export default function SharedChatView({ shareToken, access = shareToken, metada
   const { isLoggedIn, isInitialized: authInitialized } = useAuth();
   const isMobile = useIsMobile();
   const inApp = useShareInApp();
+  // The mobile file panel only starts a drag from the left edge, as Safari's
+  // back gesture does, so a horizontal pan inside the content never moves it.
+  const filePanelDragControls = useDragControls();
   const [rightPanelWidth, setRightPanelWidth] = useState(750);
   // What the panel has in front: a pack's tab with a floor (a chart) holds the divider there.
   const [panelTabKind, setPanelTabKind] = useState<TabKindName | null>(null);
@@ -768,10 +772,18 @@ export default function SharedChatView({ shareToken, access = shareToken, metada
           transition={TWEEN.enter}
           // A chart pans with the same rightward swipe, so a chart tab closes by its button.
           drag={frontView?.pans ? false : 'x'}
+          dragControls={filePanelDragControls}
+          dragListener={false}
+          onPointerDown={(e) => {
+            if (frontView?.pans) return;
+            const left = e.currentTarget.getBoundingClientRect().left;
+            if (startsAtLeftEdge(e.clientX, left)) filePanelDragControls.start(e);
+          }}
+          dragDirectionLock
           dragConstraints={{ left: 0, right: 0 }}
           dragElastic={{ left: 0, right: 0.5 }}
           onDragEnd={(_: unknown, info: PanInfo) => {
-            if (info.velocity.x > 300 || info.offset.x > 120) setShowFilePanel(false);
+            if (isSwipeRightDismiss(info)) setShowFilePanel(false);
           }}
           className="flex overflow-hidden mobile-panel-overlay"
           style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 30, backgroundColor: 'var(--color-bg-page)' }}
