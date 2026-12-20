@@ -18,6 +18,10 @@
 # directly.
 services:
   backend:
+    # 生产镜像 deploy/Dockerfile.backend（自带源码/chromium/CLI，CMD 无 --reload）；
+    # 只有运行时需要的配置和数据挂载保留，源码挂载去掉
+    build:
+      dockerfile: deploy/Dockerfile.backend
     networks:
       - default
       - newapi
@@ -250,7 +254,15 @@ services:
       SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
       REQUESTS_CA_BUNDLE: /etc/ssl/certs/ca-certificates.crt
       CURL_CA_BUNDLE: /etc/ssl/certs/ca-certificates.crt
-    volumes:
+    # 生产镜像：源码/插件/scripts/mcp_servers 已烤进镜像，这里用 !override 替换掉
+    # base compose 的开发挂载，只保留运行时仍需由宿主机提供的文件
+    volumes: !override
+      - ./agent_config.yaml:/app/agent_config.yaml
+      - ./config.yaml:/app/config.yaml
+      - ./alembic.ini:/app/alembic.ini
+      - ./migrations:/app/migrations
+      - ./Dockerfile.sandbox:/app/Dockerfile.sandbox:ro
+      - ${DOCKER_HOST_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
       - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
       # src/server/app/setup.py pins SSL to certifi.where(); give certifi the
       # host bundle (public roots + the finance-relay local CA) too.
