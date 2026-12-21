@@ -1,4 +1,4 @@
-import { Suspense, useEffect, type ReactNode } from 'react';
+import { Activity, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router';
 import type { QueryClient } from '@tanstack/react-query';
 import PageLoading from '@/components/PageLoading/PageLoading';
@@ -167,6 +167,18 @@ function Main() {
   // Leave the previous section immediately, even if the next one suspends.
   // Chat subroutes and viewport changes keep their mounted state.
   const pageKey = location.pathname.split('/')[1] || OPENING_SECTION;
+  // The dashboard stays mounted once visited, hidden by Activity while the
+  // user is on another route: a custom dashboard lives in an iframe, and
+  // unmounting the route reloads it every time the user comes back. Hidden
+  // effects stop (polls, sockets) while the DOM and the iframe stay alive.
+  // Its route comes from the finance pack, so it is only kept when offered.
+  const dashboardRoute = packPages.find(
+    ({ pack, paths }) => offered.has(pack) && paths.includes('/dashboard'),
+  );
+  const onDashboard =
+    location.pathname.replace(/\/+$/, '') === '/dashboard' && dashboardRoute !== undefined;
+  const [dashboardMounted, setDashboardMounted] = useState(onDashboard);
+  if (onDashboard && !dashboardMounted) setDashboardMounted(true);
 
   const routes = (
     <Suspense key={pageKey} fallback={<PageLoading variant="pane" />}>
@@ -186,8 +198,8 @@ function Main() {
           <Route path="/connectors" element={<LegacyConnectorsRedirect />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/shared/:shareToken" element={<SharedInApp />} />
-          {packPages.flatMap(({ pack, paths, feature, Page }) =>
-            !offered.has(pack) ? [] : paths.map((path) => (
+          {packPages.flatMap(({ pack, section, paths, feature, Page }) =>
+            !offered.has(pack) || section === 'dashboard' ? [] : paths.map((path) => (
               <Route
                 key={path}
                 path={path}
@@ -201,6 +213,25 @@ function Main() {
     </Suspense>
   );
 
+  const DashboardPage = dashboardRoute?.Page;
+  const dashboard = DashboardPage && dashboardMounted ? (
+    <Activity mode={onDashboard ? 'visible' : 'hidden'}>
+      <div className="h-full min-h-0 max-md:flex max-md:flex-col">
+        <Suspense fallback={<PageLoading variant="pane" />}>
+          <StaleBuildBoundary key="dashboard" variant="pane">
+            {dashboardRoute?.feature ? (
+              <FeatureRoute features={[dashboardRoute.feature]}>
+                <DashboardPage />
+              </FeatureRoute>
+            ) : (
+              <DashboardPage />
+            )}
+          </StaleBuildBoundary>
+        </Suspense>
+      </div>
+    </Activity>
+  ) : null;
+
   return (
     <div className="main">
       <NetworkBanner />
@@ -209,7 +240,8 @@ function Main() {
       {/* Keep the route mounted across resizes. It must shrink under banners,
           and the mobile dashboard needs a flex column to constrain its height. */}
       <div className="h-full min-h-0 max-md:flex max-md:flex-col">
-        {routes}
+        {dashboard}
+        {!onDashboard && routes}
       </div>
       <ContextOverflowPill />
     </div>
