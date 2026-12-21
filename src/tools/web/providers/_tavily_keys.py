@@ -184,34 +184,15 @@ def classify_tavily_failure(exc: BaseException) -> FailureDecision:
         response = exc.response
         status = response.status_code if response is not None else None
         if status is not None:
-            body = ""
-            if response is not None:
-                try:
-                    body = response.text or ""
-                except Exception:
-                    body = ""
+            try:
+                body = response.text or ""
+            except Exception:
+                body = ""
             return _status_decision(status, body)
 
-    name = type(exc).__name__
-    message = str(exc) or ""
-    lower = message.lower()
+    lower = (str(exc) or "").lower()
 
-    if name == "InvalidAPIKeyError":
-        return FailureDecision(_AUTH, True, WebErrorType.FORBIDDEN)
-    if name == "UsageLimitExceededError":
-        # The SDK maps HTTP 429 here. If the detail names quota, treat it as
-        # exhausted; otherwise it is a short rate-limit cooldown.
-        if _looks_like(lower, _QUOTA_MARKERS):
-            return FailureDecision(_QUOTA, True, WebErrorType.BUDGET_EXCEEDED, 429)
-        return FailureDecision(_RATE_LIMIT, True, WebErrorType.RATE_LIMITED, 429)
-    if name == "ForbiddenError":
-        # The SDK maps 403/432/433 here; 432/433 carry the plan-limit text.
-        if _looks_like(lower, _QUOTA_MARKERS):
-            return FailureDecision(_QUOTA, True, WebErrorType.BUDGET_EXCEEDED)
-        return FailureDecision(_AUTH, True, WebErrorType.FORBIDDEN)
-    if name in ("BadRequestError", "MissingAPIKeyError"):
-        return FailureDecision(_REQUEST, False, WebErrorType.PROVIDER_ERROR, 400)
-    if name == "TimeoutError" or isinstance(exc, (httpx.TimeoutException, asyncio.TimeoutError)):
+    if isinstance(exc, (TimeoutError, httpx.TimeoutException, asyncio.TimeoutError)):
         return FailureDecision(_TRANSIENT, True, WebErrorType.TIMEOUT)
     if isinstance(exc, httpx.HTTPError):
         return FailureDecision(_TRANSIENT, True, WebErrorType.PROVIDER_ERROR)

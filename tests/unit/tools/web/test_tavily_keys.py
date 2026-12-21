@@ -17,22 +17,6 @@ from src.tools.web.providers._tavily_keys import (
 from src.tools.web.types import FetchRequest, WebErrorType, WebToolError
 
 
-class InvalidAPIKeyError(Exception):
-    pass
-
-
-class UsageLimitExceededError(Exception):
-    pass
-
-
-class ForbiddenError(Exception):
-    pass
-
-
-class BadRequestError(Exception):
-    pass
-
-
 def _status_error(status: int, body: str = "scripted") -> httpx.HTTPStatusError:
     request = httpx.Request("POST", "https://api.tavily.com/search")
     response = httpx.Response(status, request=request, text=body)
@@ -98,23 +82,21 @@ class TestFailureClassification:
         assert decision.rotate is rotate
         assert decision.category == cooldown_kind
 
-    def test_sdk_error_classes(self):
-        assert classify_tavily_failure(InvalidAPIKeyError("bad")).category == "auth"
-        usage = classify_tavily_failure(UsageLimitExceededError("Rate limit exceeded"))
-        assert (usage.category, usage.web_error_type) == (
+    def test_untyped_errors_use_message_markers_and_timeout(self):
+        assert classify_tavily_failure(RuntimeError("invalid api key")).category == "auth"
+        limit = classify_tavily_failure(RuntimeError("rate limit exceeded"))
+        assert (limit.category, limit.web_error_type) == (
             "rate_limit",
             WebErrorType.RATE_LIMITED,
         )
         quota = classify_tavily_failure(
-            ForbiddenError("This request exceeds your plan's set usage limit")
+            RuntimeError("This request exceeds your plan's set usage limit")
         )
         assert (quota.category, quota.web_error_type) == (
             "quota",
             WebErrorType.BUDGET_EXCEEDED,
         )
-        forbidden = classify_tavily_failure(ForbiddenError("forbidden"))
-        assert forbidden.category == "auth"
-        assert classify_tavily_failure(BadRequestError("bad")).rotate is False
+        assert classify_tavily_failure(RuntimeError("bad query")).rotate is False
         assert classify_tavily_failure(TimeoutError("slow")).category == "transient"
 
     def test_cooldown_defaults_and_env_overrides(self, monkeypatch):
@@ -167,9 +149,10 @@ class TestKeyPoolExecution:
         async def op(key):
             calls.append(key.index)
             if key.index == 0:
-                raise ForbiddenError(
+                raise _status_error(
+                    432,
                     "This request exceeds your plan's set usage limit. "
-                    "Upgrade your plan."
+                    "Upgrade your plan.",
                 )
             return key.index
 
@@ -185,7 +168,7 @@ class TestKeyPoolExecution:
         pool = TavilyKeyPool([secret_a, secret_b], cache=None)
 
         async def op(key):
-            raise InvalidAPIKeyError(f"invalid key: {key.value}")
+            raise _status_error(401, f"invalid key: {key.value}")
 
         with caplog.at_level(
             logging.WARNING, logger="src.tools.web.providers._tavily_keys"
