@@ -12,7 +12,8 @@ llm:
   compaction: "" # blank → the model the turn runs
   fetch: ""         # blank → the background model
   fallback:
-    - "mimo-v2.6-flash" # 本机网关模型（原 deepseek/glm 无 key，降级必失败）
+    - "deepseek-flash"
+    - "glm-5.3"
 
 sandbox:
   # Provider selection: "daytona" or "e2b" (cloud), or "docker" (local).

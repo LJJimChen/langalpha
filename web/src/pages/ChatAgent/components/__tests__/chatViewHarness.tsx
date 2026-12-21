@@ -18,7 +18,8 @@ export const THREAD_ID = 'thread-harness-1';
 const FRAMER_ONLY_PROPS = new Set([
   'initial', 'animate', 'exit', 'transition', 'variants',
   'whileHover', 'whileTap', 'whileInView', 'layout', 'layoutId',
-  'onAnimationComplete', 'onAnimationStart', 'drag', 'dragConstraints',
+  'onAnimationComplete', 'onAnimationStart', 'drag', 'dragControls',
+  'dragListener', 'dragDirectionLock', 'dragConstraints',
   'dragElastic', 'onDragEnd',
 ]);
 
@@ -53,6 +54,7 @@ export async function framerMock() {
     useMotionValue: (v: unknown) => ({ get: () => v, set: () => {}, on: () => () => {}, onChange: () => () => {} }),
     useTransform: () => ({ get: () => 0, set: () => {}, on: () => () => {} }),
     useSpring: (v: unknown) => ({ get: () => v, set: () => {}, on: () => () => {} }),
+    useDragControls: () => ({ start: () => {} }),
     useReducedMotion: () => false,
     useIsPresent: () => true,
     cubicBezier,

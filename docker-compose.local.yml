@@ -251,6 +251,8 @@ services:
       - "zhuce.nafmii.org.cn:host-gateway"
       - "zhujia.zhuwang.com.cn:host-gateway"
     environment:
+      # Layer the gitignored agent_config.local.yaml (local gateway fallback model).
+      APP_ENV: local
       # News cache TTL: the general feed sits just above the 900 s poll interval
       # (config.yaml news_poll.interval_seconds) so the polled buffer stays warm;
       # per-ticker stays short to keep individual quotes fresh.
@@ -270,6 +272,7 @@ services:
       - ./libs/edgar-engine:/app/libs/edgar-engine
       - ./server.py:/app/server.py
       - ./agent_config.yaml:/app/agent_config.yaml
+      - ./agent_config.local.yaml:/app/agent_config.local.yaml:ro
       - ./config.yaml:/app/config.yaml
       - ./alembic.ini:/app/alembic.ini
       - ./migrations:/app/migrations

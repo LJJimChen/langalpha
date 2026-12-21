@@ -21,7 +21,8 @@ vi.mock('@/lib/framer', async () => {
   const FRAMER_ONLY_PROPS = new Set([
     'initial', 'animate', 'exit', 'transition', 'variants',
     'whileHover', 'whileTap', 'whileInView', 'layout', 'layoutId',
-    'onAnimationComplete', 'onAnimationStart', 'drag', 'dragConstraints',
+    'onAnimationComplete', 'onAnimationStart', 'drag', 'dragControls',
+    'dragListener', 'dragDirectionLock', 'dragConstraints',
     'dragElastic', 'onDragEnd',
   ]);
   const createEl = ReactActual.createElement as (type: unknown, props?: unknown, ...children: unknown[]) => React.ReactElement;
@@ -52,6 +53,7 @@ vi.mock('@/lib/framer', async () => {
     useMotionValue: (v: unknown) => ({ get: () => v, set: () => {}, on: () => () => {}, onChange: () => () => {} }),
     useTransform: () => ({ get: () => 0, set: () => {}, on: () => () => {} }),
     useSpring: (v: unknown) => ({ get: () => v, set: () => {}, on: () => () => {} }),
+    useDragControls: () => ({ start: () => {} }),
     useReducedMotion: () => false,
     useIsPresent: () => true,
     cubicBezier,
