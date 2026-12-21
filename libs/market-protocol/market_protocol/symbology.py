@@ -107,6 +107,24 @@ _CN_INDEX_PREFIXES: dict[str, tuple[str, ...]] = {
 }
 _CN_FUND_PREFIXES: dict[str, tuple[str, ...]] = {"XSHG": ("5",), "XSHE": ("15", "16", "18")}
 
+# Bare six-digit codes whose range names one mainland venue. 000xxx is left
+# out: it is both the SSE index range and the SZSE stock range.
+_CN_BARE_SYMBOL_PREFIXES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("5", "6"), "XSHG"),
+    (("300", "301", "15", "16", "18"), "XSHE"),
+    (("4", "8", "92"), "BJSE"),
+)
+
+
+def _cn_venue_for_bare_code(symbol: str) -> str | None:
+    """MIC a bare six-digit mainland code names when its range is unambiguous."""
+    if len(symbol) != 6 or not _is_code(symbol):
+        return None
+    for prefixes, mic in _CN_BARE_SYMBOL_PREFIXES:
+        if symbol.startswith(prefixes):
+            return mic
+    return None
+
 
 @dataclass(frozen=True)
 class _CodeCurrency:
@@ -723,7 +741,9 @@ def to_canonical(
     ``asset_class`` is the router's hint (stocks vs indexes endpoints), as the
     enum or its value; when absent, ``^``/``I:`` prefixes and the known index
     families auto-detect as indexes. A CN exchange code's own range outranks
-    the hint.
+    the hint. A bare six-digit CN code whose range names one venue (``512010``
+    → XSHG, ``159915`` → XSHE, ``830799`` → BJSE) resolves there; an explicit
+    ``.US`` or an ambiguous range such as ``000001`` keeps the US default.
 
     Raises ValueError for anything that cannot spell an instrument, a non-string,
     an unknown hint or a crypto or FX hint on a venue listing included, so one
@@ -784,6 +804,8 @@ def to_canonical(
         # Unknown suffix: the whole string is the symbol, on the unknown venue
         # unless it is a US class share (BRK.B).
         return _venue_ref(bare, UNKNOWN_MIC, asset_class=asset_class)
+    if bare == s and (mic := _cn_venue_for_bare_code(bare)) is not None:
+        return _venue_ref(bare, mic, asset_class=asset_class)
     return _venue_ref(bare, US_DEFAULT_MIC, asset_class=asset_class)
 
 

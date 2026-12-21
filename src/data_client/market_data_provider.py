@@ -22,6 +22,7 @@ from market_protocol import (
     market_home,
     market_of,
     to_canonical,
+    to_legacy_api,
 )
 from market_protocol.calendars import get_calendar
 from market_protocol.intervals import to_schema
@@ -53,7 +54,8 @@ def symbol_market(symbol: str) -> str:
 
     - a dotless spelling routes as ``us`` unless it carries a caret (indices
       travel the chain caret-free, and ``HSI`` there has always meant the US
-      chain; ``^HSI`` routes to ``hk``);
+      chain; ``^HSI`` routes to ``hk``), or is a bare six-digit CN code whose
+      range names one mainland venue (``512010`` → XSHG routes to ``cn``);
     - a dotted spelling in canonical form (``SAP.XETR``, ``BTC-USD.CRYPTO``)
       routes as ``other``, the token config market sets use for "no venue",
       because the chain's legacy providers do not read MIC spellings.
@@ -67,7 +69,10 @@ def symbol_market(symbol: str) -> str:
     s = display_spelling(symbol)
     try:
         if "." not in s:
-            return market_of(to_canonical(s)) if s.startswith("^") else "us"
+            if s.startswith("^"):
+                return market_of(to_canonical(s))
+            ref = to_canonical(s)
+            return "cn" if market_of(ref) == "cn" else "us"
         if s.endswith(".US"):
             return "us"
         suffix = s.rsplit(".", 1)[1]
@@ -77,15 +82,37 @@ def symbol_market(symbol: str) -> str:
         return "us" if "." not in s else "other"
 
 
+def _bare_cn_symbol(symbol: str) -> str:
+    """A bare six-digit mainland code in the venue suffix the chain speaks.
+
+    ``512010`` → ``512010.SH``, so the routing cell and the providers both see
+    the listing ``to_canonical`` resolved. Any other spelling passes unchanged.
+    """
+    if not isinstance(symbol, str):
+        return symbol
+    s = display_spelling(symbol)
+    if "." in s or s.startswith("^") or len(s) != 6 or not s.isascii() or not s.isdigit():
+        return symbol
+    try:
+        ref = to_canonical(s)
+    except ValueError:
+        return symbol
+    return to_legacy_api(ref) if market_of(ref) == "cn" else symbol
+
+
 def snapshot_key(symbol: Any) -> str:
     """Where a requested symbol and a served snapshot row meet, whatever either spelled.
 
     Providers answer an index caret-free (``^GSPC`` comes back ``GSPC``), so one
     leading caret drops; only one, so a malformed ``^^X`` never collapses onto a
     bare ``X`` request. A venue suffix in either spelling (``600519.SS``,
-    ``600519.SH``) names one listing. The key is itself a routable spelling.
+    ``600519.SH``) names one listing, and a bare CN code gains its venue suffix.
+    The key is itself a routable spelling.
     """
-    return display_spelling(str(symbol or "")).removeprefix("^")
+    s = display_spelling(str(symbol or ""))
+    if s.startswith("^"):
+        return s.removeprefix("^")
+    return _bare_cn_symbol(s)
 
 
 # Surfaces the routing ruleset has cells for.
@@ -366,6 +393,7 @@ class MarketDataProvider:
         a :class:`FetchResult` to signal truncation; plain ``list`` results
         are treated as non-truncated.
         """
+        symbol = _bare_cn_symbol(symbol)
         candidates = self._sources_for(
             symbol,
             capability,
@@ -424,6 +452,7 @@ class MarketDataProvider:
     ) -> tuple[list[dict[str, Any]], str, bool]:
         """Fetch from ONE named source — no fallback. Honors series pins:
         a pinned envelope must only ever be refilled by its own publisher."""
+        symbol = _bare_cn_symbol(symbol)
         for entry in self.entries:
             if entry.name == source_name:
                 result = await getattr(entry.source, method)(symbol=symbol, **kwargs)
@@ -550,7 +579,7 @@ class MarketDataProvider:
         user_id: str | None = None,
     ) -> list[dict[str, Any]]:
         """Fetch batch snapshots with per-symbol market routing and fallback."""
-        pending = [s for s in symbols if str(s).strip()]
+        pending = [_bare_cn_symbol(s) for s in symbols if str(s).strip()]
         if not pending:
             return []
 

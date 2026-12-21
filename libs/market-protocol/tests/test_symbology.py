@@ -121,6 +121,29 @@ class TestSpellingCollapse:
         ref = to_canonical(spelling)
         assert to_canonical(ref.instrument_key) == ref
 
+    @pytest.mark.parametrize(
+        ("spelling", "key"),
+        [
+            ("512010", "512010.XSHG"), ("600519", "600519.XSHG"),
+            ("300750", "300750.XSHE"), ("301236", "301236.XSHE"),
+            ("159915", "159915.XSHE"), ("160105", "160105.XSHE"),
+            ("180101", "180101.XSHE"), ("430047", "430047.BJSE"),
+            ("830799", "830799.BJSE"), ("920300", "920300.BJSE"),
+            # A Chinese IME types full-width digits.
+            ("６００５１９", "600519.XSHG"),
+        ],
+    )
+    def test_a_bare_cn_code_infers_its_venue(self, spelling, key):
+        assert to_canonical(spelling).instrument_key == key
+        assert to_canonical(key).instrument_key == key
+
+    def test_a_bare_cn_code_does_not_override_an_explicit_venue(self):
+        assert to_canonical("512010.US").instrument_key == "512010.XNYS"
+        assert to_canonical("000001").instrument_key == "000001.XNYS"
+        assert market_of(to_canonical("512010")) == "cn"
+        assert to_canonical("512010").asset_class is AssetClass.FUND
+        assert to_canonical("600519").asset_class is AssetClass.EQUITY
+
     @pytest.mark.parametrize("bare", ["^", "^^", "I:", "I:^", ".US", "=X"])
     def test_decoration_without_a_symbol_is_refused(self, bare):
         with pytest.raises(ValueError):

@@ -115,6 +115,14 @@ class TestSymbolMarket:
         assert symbol_market("600519。SH") == "cn"
         assert symbol_market("＾ＨＳＩ") == "hk"
 
+    def test_bare_cn_code_routes_to_cn(self):
+        assert symbol_market("512010") == "cn"
+        assert symbol_market("159915") == "cn"
+        assert symbol_market("830799") == "cn"
+
+    def test_ambiguous_bare_cn_code_stays_us(self):
+        assert symbol_market("000001") == "us"
+
 
 # ---------------------------------------------------------------------------
 # MarketDataProvider tests
@@ -167,6 +175,19 @@ class TestMarketDataProvider:
         assert len(result) == 1
         assert len(us_only.calls) == 0  # skipped — no HK market coverage
         assert len(global_src.calls) == 1
+
+    @pytest.mark.asyncio
+    async def test_bare_cn_code_routes_to_cn_and_reaches_source_suffixed(self):
+        us_only = FakeSource("us-feed")
+        cn_src = FakeSource("cn-feed")
+        provider = MarketDataProvider([
+            ProviderEntry("us-feed", us_only, {"us"}),
+            ProviderEntry("cn-feed", cn_src, {"cn"}),
+        ])
+        result = await provider.get_daily(symbol="512010")
+        assert len(result) == 1
+        assert len(us_only.calls) == 0
+        assert cn_src.calls[0][1]["symbol"] == "512010.SH"
 
     @pytest.mark.asyncio
     async def test_empty_result_falls_through_to_next_source(self):
