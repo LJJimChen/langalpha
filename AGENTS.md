@@ -28,6 +28,12 @@ make test-chartkit                    # libs/chartkit runs in its own environmen
 
 **Never build or typecheck the frontend locally.** Do not run `pnpm build`, `pnpm build:*`, `pnpm typecheck` (`tsc -b`), or full frontend `pnpm test` / `pnpm test:e2e` on this machine: the local build is CPU/memory heavy and can hang the environment. Review the diff carefully instead, then commit and push — GitHub Actions builds, checks and deploys automatically.
 
+**Local backend deployment (this host).** The frontend container bind-mounts `web/` and hot-reloads, but the backend is not auto-deployed and the host has too little disk to rebuild its image regularly. `docker-compose.local.yml` bind-mounts the backend source (`src`, `libs`, `server.py`, `plugins`, `mcp_servers`, `workflows`, `scripts`, `cli/sandbox`); after a backend code change only restart the container, never rebuild the image:
+```bash
+cd /home/ubuntu/documents/installer/LangAlpha && sudo -n docker compose restart backend
+```
+Only rebuild (`docker compose up -d --build backend`) when dependencies (`pyproject.toml`/`uv.lock`) or system packages change. The built `widget_render_page` and `libs/chartkit/chartkit/render` directories were copied from the backend image to the host (both gitignored); keep them so the source mounts do not hide them.
+
 ## The three layers
 
 - **Harness** (`src/harness/`, with `src/llms/`, `src/config/`, `src/utils/`, `src/observability/`): the agent itself, built with `create_agent()` from `langchain.agents` and a middleware stack, not a hand-written `StateGraph`. It imports nothing from the server, the tools, the packs or the data clients. What it needs of them comes in through an agent part (`agent/parts.py`), the host (`agent/host.py`), or its caller. `tests/unit/test_layer_boundaries.py` checks every import, and `tests/unit/test_harness_alone.py` runs a turn with those packages refused. Other layers import its `PUBLIC_MODULES` (`src/harness/__init__.py`); their deeper imports are counted per area and can only fall (`HARNESS_INTERNAL_IMPORTS`). `ptc_agent` is an alias for one release; nothing under `src/` may import it.
