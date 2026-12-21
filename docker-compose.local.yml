@@ -19,7 +19,7 @@
 services:
   backend:
     # 生产镜像 deploy/Dockerfile.backend（自带源码/chromium/CLI，CMD 无 --reload）；
-    # 只有运行时需要的配置和数据挂载保留，源码挂载去掉
+    # 源码目录用 bind mount 挂进来，改 backend 代码后 restart 即可，不必重建镜像。
     build:
       dockerfile: deploy/Dockerfile.backend
     networks:
@@ -260,13 +260,24 @@ services:
       SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
       REQUESTS_CA_BUNDLE: /etc/ssl/certs/ca-certificates.crt
       CURL_CA_BUNDLE: /etc/ssl/certs/ca-certificates.crt
-    # 生产镜像：源码/插件/scripts/mcp_servers 已烤进镜像，这里用 !override 替换掉
-    # base compose 的开发挂载，只保留运行时仍需由宿主机提供的文件
+    # 生产镜像 + 源码 bind mount：改后端代码只需 restart backend，不必重建镜像。
+    # 构建产物 widget_render_page 与 chartkit/render 已从镜像复制到宿主机（gitignored），
+    # 避免被源码挂载遮住。
     volumes: !override
+      - ./src:/app/src
+      - ./libs/market-protocol:/app/libs/market-protocol
+      - ./libs/chartkit:/app/libs/chartkit
+      - ./libs/edgar-engine:/app/libs/edgar-engine
+      - ./server.py:/app/server.py
       - ./agent_config.yaml:/app/agent_config.yaml
       - ./config.yaml:/app/config.yaml
       - ./alembic.ini:/app/alembic.ini
       - ./migrations:/app/migrations
+      - ./scripts:/app/scripts:ro
+      - ./mcp_servers:/app/mcp_servers:ro
+      - ./plugins:/app/plugins:ro
+      - ./workflows:/app/workflows:ro
+      - ./cli/sandbox:/app/cli/sandbox:ro
       - ./Dockerfile.sandbox:/app/Dockerfile.sandbox:ro
       - ${DOCKER_HOST_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
       - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
