@@ -25,6 +25,12 @@ services:
     networks:
       - default
       - newapi
+    # The image runs as uid 10001 (upstream c7e48acf1), and the Docker socket
+    # the Docker provider dials is root:<host docker gid> 0660. Without this
+    # group the sandbox start fails with "Sandbox is not reachable:
+    # Permission denied" on /run/docker.sock.
+    group_add:
+      - "${DOCKER_GID:-987}"
     extra_hosts:
       # 行情源全部经 host 的 finance-relay（OpenResty :443 SNI → relay :19543）；
       # 只有 yahoo 在中继里走 CF Worker，其余档位为 direct。
