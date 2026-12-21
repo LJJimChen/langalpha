@@ -15,6 +15,8 @@ E2E_BUILD=1 pnpm test:e2e   # e2e on production builds + vite preview, as CI run
 pnpm lint         # ESLint 10 flat config, cached in node_modules/.cache; errors gate CI, warnings are advisory
 ```
 
+**Never build or typecheck the frontend locally.** Do not run `pnpm build`, `pnpm build:*`, `pnpm typecheck` (`tsc -b`), or full frontend `pnpm test` / `pnpm test:e2e` on this machine: the local build is CPU/memory heavy and can hang the environment. Review the diff carefully instead, then commit and push — GitHub Actions builds, checks and deploys automatically.
+
 Streaming perf benchmarks live in `e2e/perf/`, are gated behind `PERF=1`, and their flags and canonical invocations are in [`e2e/perf/README.md`](e2e/perf/README.md).
 
 ## Landmines (non-obvious)

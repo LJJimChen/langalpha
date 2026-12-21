@@ -26,6 +26,8 @@ cd web && pnpm test                   # Vitest; pnpm test:e2e = Playwright; pnpm
 make test-chartkit                    # libs/chartkit runs in its own environment
 ```
 
+**Never build or typecheck the frontend locally.** Do not run `pnpm build`, `pnpm build:*`, `pnpm typecheck` (`tsc -b`), or full frontend `pnpm test` / `pnpm test:e2e` on this machine: the local build is CPU/memory heavy and can hang the environment. Review the diff carefully instead, then commit and push — GitHub Actions builds, checks and deploys automatically.
+
 ## The three layers
 
 - **Harness** (`src/harness/`, with `src/llms/`, `src/config/`, `src/utils/`, `src/observability/`): the agent itself, built with `create_agent()` from `langchain.agents` and a middleware stack, not a hand-written `StateGraph`. It imports nothing from the server, the tools, the packs or the data clients. What it needs of them comes in through an agent part (`agent/parts.py`), the host (`agent/host.py`), or its caller. `tests/unit/test_layer_boundaries.py` checks every import, and `tests/unit/test_harness_alone.py` runs a turn with those packages refused. Other layers import its `PUBLIC_MODULES` (`src/harness/__init__.py`); their deeper imports are counted per area and can only fall (`HARNESS_INTERNAL_IMPORTS`). `ptc_agent` is an alias for one release; nothing under `src/` may import it.
