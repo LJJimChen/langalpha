@@ -51,7 +51,7 @@ const CENSUS: ReadonlyArray<{ state: keyof AutomationCensus; agent: string; key:
 
 function triggerLabel(a: Automation, t: TFunction): string {
   if (a.trigger_type === 'price') {
-    const sym = a.trigger_config?.symbol;
+    const sym = (a.trigger_config as { symbol?: string } | null)?.symbol;
     return sym
       ? t('dashboard:widgets.automations.trigger.priceSymbol', { symbol: sym })
       : t('dashboard:widgets.automations.trigger.price');

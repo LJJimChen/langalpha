@@ -74,7 +74,9 @@ describe('formStateToPayload', () => {
   });
 
   it('auto-detects market=index for index symbols', () => {
-    const tc = formStateToPayload(priceForm({ price_symbol: 'SPX', price_value: '5000' }), HOME).trigger_config;
+    const tc = formStateToPayload(priceForm({ price_symbol: 'SPX', price_value: '5000' }), HOME).trigger_config as
+      | PriceTriggerConfig
+      | undefined;
     expect(tc?.symbol).toBe('SPX');
     expect(tc?.market).toBe('index');
   });
@@ -102,7 +104,7 @@ describe('formStateToPayload', () => {
         price_cooldown_minutes: '480',
       }),
       HOME,
-    ).trigger_config;
+    ).trigger_config as PriceTriggerConfig | undefined;
     expect(tc?.retrigger).toEqual({ mode: 'recurring', cooldown_seconds: 28800 });
   });
 
@@ -336,7 +338,8 @@ describe('validateForm', () => {
     // and then saved as parseInt read it, 1 minute, so the cooldown was dropped.
     const recurring = priceForm({ price_symbol: 'AAPL', price_value: '150', price_retrigger_mode: 'recurring' });
     const withCooldown = (text: string) => ({ ...recurring, price_cooldown_minutes: text });
-    const saved = (text: string) => formStateToPayload(withCooldown(text), HOME).trigger_config?.retrigger;
+    const saved = (text: string) =>
+      (formStateToPayload(withCooldown(text), HOME).trigger_config as PriceTriggerConfig | undefined)?.retrigger;
     expect(validateForm(withCooldown('1e3'), now)).toBeNull();
     expect(saved('1e3')).toEqual({ mode: 'recurring', cooldown_seconds: 60_000 });
     expect(validateForm(withCooldown(' 300 '), now)).toBeNull();
