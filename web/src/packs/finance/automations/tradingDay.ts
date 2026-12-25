@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { TriggerKindEntry } from '@/packs/slots/automationTriggers';
 
-export type TradingDayPeriod = 'day' | 'week' | 'month' | 'quarter' | 'year';
+export type TradingDayPeriod = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'month_of_year';
 export type TradingDayDirection = 'start' | 'end';
 
 /** The trading-day trigger as the server stores it (`TradingDayTriggerConfig`,
@@ -10,6 +10,8 @@ export type TradingDayDirection = 'start' | 'end';
 export interface TradingDayTriggerConfig {
   calendar: string;
   period: TradingDayPeriod;
+  /** Month 1-12; present only when period is `month_of_year`. */
+  month?: number;
   ordinal: number;
   time: string;
 }
@@ -17,6 +19,7 @@ export interface TradingDayTriggerConfig {
 export interface TradingDayFormFields {
   td_calendar: string;
   td_period: TradingDayPeriod;
+  td_month: string;
   td_direction: TradingDayDirection;
   td_count: string;
   td_time: string;
@@ -34,6 +37,22 @@ export const TRADING_PERIODS: ReadonlyArray<{
   { value: 'month', labelKey: 'automation:tradingPeriodMonth', limit: 31 },
   { value: 'quarter', labelKey: 'automation:tradingPeriodQuarter', limit: 92 },
   { value: 'year', labelKey: 'automation:tradingPeriodYear', limit: 366 },
+  { value: 'month_of_year', labelKey: 'automation:tradingPeriodSpecificMonth', limit: 31 },
+];
+
+export const TRADING_MONTHS: ReadonlyArray<{ value: string; labelKey: string }> = [
+  { value: '1', labelKey: 'automation:tradingMonth1' },
+  { value: '2', labelKey: 'automation:tradingMonth2' },
+  { value: '3', labelKey: 'automation:tradingMonth3' },
+  { value: '4', labelKey: 'automation:tradingMonth4' },
+  { value: '5', labelKey: 'automation:tradingMonth5' },
+  { value: '6', labelKey: 'automation:tradingMonth6' },
+  { value: '7', labelKey: 'automation:tradingMonth7' },
+  { value: '8', labelKey: 'automation:tradingMonth8' },
+  { value: '9', labelKey: 'automation:tradingMonth9' },
+  { value: '10', labelKey: 'automation:tradingMonth10' },
+  { value: '11', labelKey: 'automation:tradingMonth11' },
+  { value: '12', labelKey: 'automation:tradingMonth12' },
 ];
 
 export const TRADING_CALENDARS: ReadonlyArray<{ value: string; labelKey: string }> = [
@@ -68,6 +87,7 @@ export const TRADING_PERIOD_LIMITS: Readonly<Record<TradingDayPeriod, number>> =
   month: 31,
   quarter: 92,
   year: 366,
+  month_of_year: 31,
 };
 
 const PERIOD_EACH_KEYS: Record<TradingDayPeriod, string> = {
@@ -76,12 +96,24 @@ const PERIOD_EACH_KEYS: Record<TradingDayPeriod, string> = {
   month: 'automation:tradingEveryMonth',
   quarter: 'automation:tradingEveryQuarter',
   year: 'automation:tradingEveryYear',
+  month_of_year: 'automation:tradingEveryMonth',
 };
 
 export const TRADING_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function isTradingDayPeriod(v: unknown): v is TradingDayPeriod {
-  return v === 'day' || v === 'week' || v === 'month' || v === 'quarter' || v === 'year';
+  return (
+    v === 'day' ||
+    v === 'week' ||
+    v === 'month' ||
+    v === 'quarter' ||
+    v === 'year' ||
+    v === 'month_of_year'
+  );
+}
+
+function isValidMonth(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 12;
 }
 
 export function isTradingDayTriggerConfig(v: unknown): v is TradingDayTriggerConfig {
@@ -91,12 +123,18 @@ export function isTradingDayTriggerConfig(v: unknown): v is TradingDayTriggerCon
     typeof c.calendar === 'string' &&
     TRADING_CALENDAR_IDS.has(c.calendar) &&
     isTradingDayPeriod(c.period) &&
+    (c.period === 'month_of_year' ? isValidMonth(c.month) : c.month == null) &&
     typeof c.ordinal === 'number' &&
     Number.isInteger(c.ordinal) &&
     c.ordinal !== 0 &&
     typeof c.time === 'string' &&
     TRADING_TIME_PATTERN.test(c.time)
   );
+}
+
+function monthLabel(month: number, t: TFunction): string {
+  const option = TRADING_MONTHS.find((m) => m.value === String(month));
+  return option ? t(option.labelKey) : String(month);
 }
 
 function calendarLabel(calendar: string, t: TFunction): string {
@@ -118,6 +156,12 @@ function ordinalLabel(ordinal: number, t: TFunction): string {
 /** "Last trading day of each month", or the ordinal and period it names. */
 export function tradingDayPhrase(config: TradingDayTriggerConfig, t: TFunction): string {
   if (config.period === 'day') return t('automation:tradingEveryDay');
+  if (config.period === 'month_of_year') {
+    return t('automation:tradingDayOfMonthOfYear', {
+      day: ordinalLabel(config.ordinal, t),
+      month: monthLabel(config.month ?? 1, t),
+    });
+  }
   return t('automation:tradingDayOfPeriod', {
     day: ordinalLabel(config.ordinal, t),
     per: t(PERIOD_EACH_KEYS[config.period]),

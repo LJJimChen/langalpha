@@ -172,6 +172,36 @@ def test_no_matching_ordinal_raises_a_clear_error():
         )
 
 
+def test_specific_month_nth_trading_day_each_year():
+    config = {
+        "calendar": "XNYS",
+        "period": "month_of_year",
+        "month": 3,
+        "ordinal": 3,
+        "time": "09:30",
+    }
+    # The third session of March 2027 is Wednesday the 3rd (EST, UTC-5).
+    assert _run(config, "2026-12-10T00:00:00+00:00") == "2027-03-03T14:30:00+00:00"
+    # Once that run passes, the same selected month moves to the next year.
+    assert _run(config, "2027-03-03T14:30:00+00:00") == "2028-03-03T14:30:00+00:00"
+
+
+def test_specific_month_can_select_its_last_trading_day():
+    assert (
+        _run(
+            {
+                "calendar": "XNYS",
+                "period": "month_of_year",
+                "month": 12,
+                "ordinal": -1,
+                "time": "16:00",
+            },
+            "2026-11-10T00:00:00+00:00",
+        )
+        == "2026-12-31T21:00:00+00:00"
+    )
+
+
 def test_unknown_timezone_is_refused():
     with pytest.raises(ValueError, match="unknown IANA timezone"):
         _run(
@@ -193,6 +223,29 @@ def test_unknown_timezone_is_refused():
         {"calendar": "XNYS", "period": "month", "ordinal": -32, "time": "09:00"},
         {"calendar": "XNYS", "period": "quarter", "ordinal": 93, "time": "09:00"},
         {"calendar": "XNYS", "period": "year", "ordinal": 367, "time": "09:00"},
+        {"calendar": "XNYS", "period": "month_of_year", "ordinal": 1, "time": "09:00"},
+        {
+            "calendar": "XNYS",
+            "period": "month_of_year",
+            "month": 13,
+            "ordinal": 1,
+            "time": "09:00",
+        },
+        {
+            "calendar": "XNYS",
+            "period": "month_of_year",
+            "month": 0,
+            "ordinal": 1,
+            "time": "09:00",
+        },
+        {
+            "calendar": "XNYS",
+            "period": "month_of_year",
+            "month": 3,
+            "ordinal": 32,
+            "time": "09:00",
+        },
+        {"calendar": "XNYS", "period": "month", "month": 3, "ordinal": 1, "time": "09:00"},
         {"calendar": "XNYS", "period": "month", "ordinal": 1, "time": "9:00"},
         {"calendar": "XNYS", "period": "month", "ordinal": 1, "time": "24:00"},
         {"calendar": "XNYS", "period": "month", "ordinal": 1, "time": "09:60"},
@@ -211,9 +264,11 @@ def test_config_accepts_bounds_and_negative_ordinals():
         ("month", -31),
         ("quarter", 92),
         ("year", -366),
+        ("month_of_year", -31),
     }
     for period, ordinal in expected:
-        config = TradingDayTriggerConfig.model_validate(
-            {"calendar": "XNYS", "period": period, "ordinal": ordinal, "time": "23:59"}
-        )
+        data = {"calendar": "XNYS", "period": period, "ordinal": ordinal, "time": "23:59"}
+        if period == "month_of_year":
+            data["month"] = 3
+        config = TradingDayTriggerConfig.model_validate(data)
         assert (config.period, config.ordinal) == (period, ordinal)

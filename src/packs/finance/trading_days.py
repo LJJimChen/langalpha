@@ -1,8 +1,9 @@
 """Trading-day schedules: every session, or the first, last or nth of a period.
 
 An automation can run on a chosen market calendar at a wall time on every
-trading day, or on the selected trading day of each week, month, quarter or
-year, e.g. the last US trading day of each month at 16:00 New York time.
+trading day, on the selected trading day of each week, month, quarter or
+year, or on a chosen month's selected trading day each year, e.g. the last
+US trading day of each month at 16:00 New York time.
 """
 
 from __future__ import annotations
@@ -16,10 +17,24 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from market_protocol.calendars import default_calendar_ids, get_calendar, sessions_between
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-Period = Literal["day", "week", "month", "quarter", "year"]
+Period = Literal["day", "week", "month", "quarter", "year", "month_of_year"]
 
-_ORDINAL_LIMITS = {"day": 1, "week": 7, "month": 31, "quarter": 92, "year": 366}
-_PERIOD_SEARCH_LIMIT = {"day": 31, "week": 8, "month": 12, "quarter": 8, "year": 5}
+_ORDINAL_LIMITS = {
+    "day": 1,
+    "week": 7,
+    "month": 31,
+    "quarter": 92,
+    "year": 366,
+    "month_of_year": 31,
+}
+_PERIOD_SEARCH_LIMIT = {
+    "day": 31,
+    "week": 8,
+    "month": 12,
+    "quarter": 8,
+    "year": 5,
+    "month_of_year": 5,
+}
 _TIME = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 
 
@@ -30,7 +45,17 @@ class TradingDayTriggerConfig(BaseModel):
 
     calendar: str = Field(..., description="Market calendar id, e.g. 'XNYS' or 'XSHG'")
     period: Period = Field(
-        ..., description="'day' (every trading day), 'week', 'month', 'quarter' or 'year'"
+        ...,
+        description=(
+            "'day' (every trading day), 'week', 'month', 'quarter', 'year', or "
+            "'month_of_year' (a chosen month's trading day each year)"
+        ),
+    )
+    month: int | None = Field(
+        default=None,
+        ge=1,
+        le=12,
+        description="Month number 1-12; required for 'month_of_year' and not allowed otherwise",
     )
     ordinal: int = Field(
         ...,
@@ -66,6 +91,15 @@ class TradingDayTriggerConfig(BaseModel):
         return value
 
     @model_validator(mode="after")
+    def _month_matches_period(self) -> "TradingDayTriggerConfig":
+        if self.period == "month_of_year":
+            if self.month is None:
+                raise ValueError("month is required when period is 'month_of_year'")
+        elif self.month is not None:
+            raise ValueError("month is only allowed when period is 'month_of_year'")
+        return self
+
+    @model_validator(mode="after")
     def _ordinal_fits_period(self) -> "TradingDayTriggerConfig":
         limit = _ORDINAL_LIMITS[self.period]
         if abs(self.ordinal) > limit:
@@ -76,14 +110,17 @@ class TradingDayTriggerConfig(BaseModel):
         return self
 
 
-def _period_bounds(period: Period, day: date) -> tuple[date, date]:
+def _period_bounds(period: Period, day: date, month: int | None = None) -> tuple[date, date]:
     if period == "day":
         return day, day
     if period == "week":
         first = day - timedelta(days=day.weekday())
         return first, first + timedelta(days=6)
-    if period == "month":
-        first = day.replace(day=1)
+    if period in ("month", "month_of_year"):
+        target_month = month if period == "month_of_year" else day.month
+        if target_month is None:
+            raise ValueError("month is required for a month_of_year trigger")
+        first = date(day.year, target_month, 1)
         return first, first.replace(day=monthrange(first.year, first.month)[1])
     if period == "quarter":
         month = ((day.month - 1) // 3) * 3 + 1
@@ -99,6 +136,8 @@ def _next_period(period: Period, first: date) -> date:
         return first + timedelta(days=1)
     if period == "week":
         return first + timedelta(days=7)
+    if period == "month_of_year":
+        return date(first.year + 1, 1, 1)
     months = {"month": 1, "quarter": 3, "year": 12}[period]
     total = first.year * 12 + (first.month - 1) + months
     year, month = divmod(total, 12)
@@ -131,7 +170,7 @@ def next_trading_day_run(
     # Start a couple of days early so a calendar date earlier than ``after``'s
     # date in the exchange's timezone can still be considered.
     anchor = after_utc.astimezone(calendar.tz).date() - timedelta(days=2)
-    first, last = _period_bounds(config.period, anchor)
+    first, last = _period_bounds(config.period, anchor, config.month)
     periods = _PERIOD_SEARCH_LIMIT[config.period]
 
     for _ in range(periods + 1):
@@ -143,7 +182,7 @@ def next_trading_day_run(
             if candidate > after_utc:
                 return candidate
         first = _next_period(config.period, first)
-        first, last = _period_bounds(config.period, first)
+        first, last = _period_bounds(config.period, first, config.month)
 
     raise ValueError(
         f"no trading day matched ordinal {config.ordinal} for a {config.period} "
@@ -190,11 +229,14 @@ Set `trigger_type` to `trading_day` and put the schedule in `trigger_config`:
   `XTSE`, `XASX`, `XPAR`, `XETR`, `XAMS`, `XMIL`, `XMAD`, `XSWX`, `XKRX`,
   `XTAI`, `XSES`, `XBOM`, `GLBX`, `ALWAYS_24_7` or `WEEKDAYS_24_5`.
 - `period`: `day` (every trading day on the calendar), `week`, `month`,
-  `quarter` or `year`.
+  `quarter`, `year`, or `month_of_year` (the selected trading day of a chosen
+  month each year).
+- `month`: the month number `1`-`12`; required when `period` is
+  `month_of_year` and not allowed otherwise.
 - `ordinal`: which trading day of the period. Use `1` for `day`; for a longer
   period, positive counts from the start (`1` is the first trading day, at most
-  7/31/92/366 for week/month/quarter/year) and negative counts from the end
-  (`-1` is the last trading day). It cannot be 0.
+  7/31/92/366 for week/month/quarter/year, and 31 for `month_of_year`) and
+  negative counts from the end (`-1` is the last trading day). It cannot be 0.
 - `time`: wall time on the automation's `timezone`, `HH:MM` (24-hour),
   e.g. `09:30` or `16:00`. The market calendar chooses the trading day; the
   wall time is read on the automation's zone, which may differ from the

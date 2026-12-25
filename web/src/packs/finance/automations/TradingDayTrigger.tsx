@@ -13,6 +13,7 @@ import { formatTimeOfDay } from '@/pages/Automations/utils/time';
 import { MORNING, parseTime } from '@/pages/Automations/utils/timeOfDay';
 import {
   TRADING_CALENDARS,
+  TRADING_MONTHS,
   TRADING_PERIOD_LIMITS,
   TRADING_PERIODS,
   formatTradingDayReadout,
@@ -55,6 +56,15 @@ export function TradingDayFields({ form, patch }: { form: FormState; patch: Form
         onChange={(period) => patch('td_period', period)}
         className="w-36"
       />
+      {form.td_period === 'month_of_year' && (
+        <OptionSelect
+          aria-label={t('automation:tradingMonth')}
+          value={form.td_month}
+          options={TRADING_MONTHS}
+          onChange={(month) => patch('td_month', month)}
+          className="w-32"
+        />
+      )}
       {form.td_period !== 'day' && (
         <>
           <SegmentedControl
