@@ -4,6 +4,7 @@ import asyncio
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 
 import src.packs as packs
@@ -232,7 +233,7 @@ def test_sync_all_reports_errors_and_still_returns_status(monkeypatch):
     )
     monkeypatch.setattr(
         calendar_holidays,
-        "sync_once",
+        "_sync_xshg_once",
         AsyncMock(side_effect=RuntimeError("SSE down")),
     )
     monkeypatch.setattr(
@@ -247,7 +248,7 @@ def test_sync_all_reports_errors_and_still_returns_status(monkeypatch):
             return_value={
                 "target_year": 2027,
                 "complete": False,
-                "calendars": {},
+                "calendars": {"XSHG": {"complete": False}},
             }
         ),
     )
@@ -256,3 +257,130 @@ def test_sync_all_reports_errors_and_still_returns_status(monkeypatch):
     assert len(status["errors"]) == 2
     assert "horizon failed" in status["errors"][0]
     assert "SSE down" in status["errors"][1]
+
+
+def test_a_broken_or_reformatted_sse_page_reports_a_reason(monkeypatch):
+    monkeypatch.setattr(calendar_holidays, "extra_holidays_for_year", lambda cid, year: ())
+    save = AsyncMock()
+    monkeypatch.setattr(calendar_holidays, "save_calendar_holidays", save)
+
+    async def format_changed() -> str:
+        return "<title>休市安排</title><strong>2028年休市安排</strong><table></table>"
+
+    result = asyncio.run(
+        calendar_holidays._sync_xshg_once(
+            datetime(2027, 12, 26, 16, 0, tzinfo=timezone.utc),
+            fetch_html=format_changed,
+        )
+    )
+    assert result["changed"] is False
+    assert "yielded 0" in result["reason"]
+    assert "page format may have changed" in result["reason"]
+    assert "休市安排" in result["reason"]
+    save.assert_not_awaited()
+
+    async def not_found() -> str:
+        request = httpx.Request("GET", calendar_holidays.SSE_CLOSED_URL)
+        response = httpx.Response(404, request=request)
+        response.raise_for_status()
+        return ""
+
+    result = asyncio.run(
+        calendar_holidays._sync_xshg_once(
+            datetime(2027, 12, 26, 16, 0, tzinfo=timezone.utc),
+            fetch_html=not_found,
+        )
+    )
+    assert result["changed"] is False
+    assert "404" in result["reason"]
+    assert calendar_holidays.SSE_CLOSED_URL in result["reason"]
+    save.assert_not_awaited()
+
+
+def test_fallback_submission_is_validated_saved_and_updates_calendar(monkeypatch):
+    save = AsyncMock()
+    register = MagicMock()
+    reconcile = AsyncMock(return_value=0)
+    monkeypatch.setattr(calendar_holidays, "save_calendar_holidays", save)
+    monkeypatch.setattr(calendar_holidays, "register_calendar_holidays", register)
+    monkeypatch.setattr(
+        calendar_holidays, "reconcile_future_scheduled_automations", reconcile
+    )
+    now = datetime(2027, 12, 26, 16, 0, tzinfo=timezone.utc)
+    dates = [
+        "2028-01-03",
+        "2028-01-04",
+        "2028-01-05",
+        "2028-01-06",
+        "2028-01-07",
+        "2028-01-08",  # weekend from an announcement range: ignored
+        "2028-01-10",
+        "2028-01-11",
+        "2028-01-12",
+    ]
+    source = "https://www.sse.com.cn/disclosure/announcement/general/c/c_test.shtml"
+    result = asyncio.run(
+        calendar_holidays.submit_xshg_holidays(dates, source, now=now)
+    )
+    expected = tuple(d for d in dates if d != "2028-01-08")
+    assert result["changed"] is True
+    assert result["holidays"] == 8
+    save.assert_awaited_once_with("XSHG", 2028, expected, source)
+    register.assert_called_once_with("XSHG", expected)
+    reconcile.assert_awaited_once_with(now)
+
+    with pytest.raises(ValueError, match="sse.com.cn"):
+        asyncio.run(
+            calendar_holidays.submit_xshg_holidays(
+                dates, "https://example.com/holidays", now=now
+            )
+        )
+    with pytest.raises(ValueError, match="at least"):
+        asyncio.run(
+            calendar_holidays.submit_xshg_holidays(
+                dates[:3], source, now=now
+            )
+        )
+    with pytest.raises(ValueError, match="not in target year"):
+        asyncio.run(
+            calendar_holidays.submit_xshg_holidays(
+                dates[:-1] + ["2029-01-03"], source, now=now
+            )
+        )
+
+
+def test_sync_all_surfaces_xshg_reason_in_errors_and_calendar(monkeypatch):
+    monkeypatch.setattr(
+        calendar_holidays, "refresh_calendar_horizons", AsyncMock(return_value=())
+    )
+    monkeypatch.setattr(
+        calendar_holidays,
+        "_sync_xshg_once",
+        AsyncMock(
+            return_value={
+                "changed": False,
+                "year": 2028,
+                "reason": "SSE page format may have changed",
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        calendar_holidays,
+        "ensure_calendar_maintenance_automations",
+        AsyncMock(return_value=0),
+    )
+    monkeypatch.setattr(
+        calendar_holidays,
+        "calendar_status",
+        AsyncMock(
+            return_value={
+                "target_year": 2028,
+                "complete": False,
+                "calendars": {"XSHG": {"complete": False}},
+            }
+        ),
+    )
+    status = asyncio.run(calendar_holidays.sync_all_market_calendars())
+    assert status["complete"] is False
+    assert status["errors"] == ["xshg: SSE page format may have changed"]
+    assert status["calendars"]["XSHG"]["reason"] == "SSE page format may have changed"

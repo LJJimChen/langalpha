@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
-from datetime import datetime, timezone
+import re
+from collections.abc import Awaitable, Callable, Sequence
+from datetime import date, datetime, timezone
 from typing import Any, ClassVar
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -44,6 +46,7 @@ SSE_TIMEZONE = ZoneInfo("Asia/Shanghai")
 SYNC_INTERVAL_S = 6 * 3600
 FETCH_TIMEOUT_S = 15.0
 MIN_HOLIDAYS_FOR_YEAR = 8
+MAX_HOLIDAYS_FOR_YEAR = 40
 
 _HEADERS = {
     "User-Agent": (
@@ -159,24 +162,39 @@ async def calendar_status(now: datetime | None = None) -> dict[str, Any]:
     xshg_last = calendar_range(SSE_CALENDAR_ID)[1]
     xhkg_last = calendar_range("XHKG")[1]
     xnys_last = calendar_range("XNYS")[1]
-    calendars = {
+    xhkg_complete = xhkg_last.year >= year
+    xnys_complete = xnys_last.year >= year
+    xshg_complete = bool(xshg_dates) and xshg_last.year >= year
+    calendars: dict[str, Any] = {
         "XSHG": {
             "label": "A股",
-            "complete": bool(xshg_dates) and xshg_last.year >= year,
+            "complete": xshg_complete,
             "last_session": xshg_last.isoformat(),
             "verified_holidays": len(xshg_dates),
         },
         "XHKG": {
             "label": "港股",
-            "complete": xhkg_last.year >= year,
+            "complete": xhkg_complete,
             "last_session": xhkg_last.isoformat(),
         },
         "XNYS": {
             "label": "美股",
-            "complete": xnys_last.year >= year,
+            "complete": xnys_complete,
             "last_session": xnys_last.isoformat(),
         },
     }
+    if not xshg_complete:
+        calendars["XSHG"]["reason"] = (
+            f"no verified XSHG holidays for {year} (last session {xshg_last.isoformat()})"
+        )
+    if not xhkg_complete:
+        calendars["XHKG"]["reason"] = (
+            f"calendar horizon ends at {xhkg_last.isoformat()}, does not cover {year}"
+        )
+    if not xnys_complete:
+        calendars["XNYS"]["reason"] = (
+            f"calendar horizon ends at {xnys_last.isoformat()}, does not cover {year}"
+        )
     return {
         "target_year": year,
         "complete": all(item["complete"] for item in calendars.values()),
@@ -184,25 +202,59 @@ async def calendar_status(now: datetime | None = None) -> dict[str, Any]:
     }
 
 
-async def sync_all_market_calendars(now: datetime | None = None) -> dict[str, Any]:
-    """Refresh horizons and A-share holidays, then report coverage."""
+async def sync_all_market_calendars(
+    now: datetime | None = None,
+    *,
+    holiday_dates: Sequence[str] | None = None,
+    source_url: str | None = None,
+) -> dict[str, Any]:
+    """Refresh horizons and A-share holidays, then report coverage.
+
+    When *holiday_dates* is supplied (agent fallback after the official page
+    changed or became unreachable), it is validated and saved instead of
+    fetching the page.
+    """
     errors: list[str] = []
-    for label, call in (
-        ("horizons", refresh_calendar_horizons(now)),
-        ("xshg", sync_once(now)),
-        (
-            "maintenance",
-            ensure_calendar_maintenance_automations(now),
-        ),
-    ):
-        try:
-            await call
-        except Exception as exc:
-            errors.append(f"{label}: {exc}")
-            logger.warning("calendar_sync.%s.failed", label, exc_info=True)
+    try:
+        await refresh_calendar_horizons(now)
+    except Exception as exc:
+        errors.append(f"horizons: {exc}")
+        logger.warning("calendar_sync.horizons.failed", exc_info=True)
+
+    try:
+        if holiday_dates is not None:
+            result = await submit_xshg_holidays(
+                holiday_dates, source_url or "", now=now
+            )
+        else:
+            result = await _sync_xshg_once(now)
+        if result.get("reason"):
+            errors.append(f"xshg: {result['reason']}")
+    except Exception as exc:
+        errors.append(f"xshg: {exc}")
+        logger.warning("calendar_sync.xshg.failed", exc_info=True)
+
+    try:
+        await ensure_calendar_maintenance_automations(now)
+    except Exception as exc:
+        errors.append(f"maintenance: {exc}")
+        logger.warning("calendar_sync.maintenance.failed", exc_info=True)
+
     status = await calendar_status(now)
+    if holiday_dates is not None and not any(
+        error.startswith("xshg:") for error in errors
+    ):
+        status["fallback_submission"] = "applied"
     if errors:
         status["errors"] = errors
+        xshg_reason = next(
+            (error.split("xshg: ", 1)[1] for error in errors if error.startswith("xshg: ")),
+            None,
+        )
+        if xshg_reason and isinstance(status.get("calendars"), dict):
+            xshg = status["calendars"].get("XSHG")
+            if isinstance(xshg, dict):
+                xshg["reason"] = xshg_reason
     return status
 
 
@@ -255,28 +307,142 @@ async def _fetch_sse_closed_html() -> str:
         return response.text
 
 
-async def sync_once(
+def _page_title(html: str) -> str:
+    match = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
+    if not match:
+        return ""
+    return re.sub(r"\s+", " ", match.group(1)).strip()[:160]
+
+
+def _describe_fetch_error(exc: Exception) -> str:
+    if isinstance(exc, httpx.HTTPStatusError):
+        response = exc.response
+        reason = response.reason_phrase or ""
+        return (
+            f"HTTP {response.status_code} {reason} from {response.request.url}"
+        ).strip()
+    return f"{type(exc).__name__}: {exc}"
+
+
+def _parse_submitted_dates(
+    holiday_dates: Sequence[str], year: int
+) -> tuple[str, ...]:
+    if isinstance(holiday_dates, str):
+        raise ValueError("holiday_dates must be a list of YYYY-MM-DD dates")
+    parsed: set[date] = set()
+    for raw in holiday_dates:
+        if not isinstance(raw, str):
+            raise ValueError("each holiday date must be a YYYY-MM-DD string")
+        try:
+            day = date.fromisoformat(raw.strip())
+        except ValueError as exc:
+            raise ValueError(f"invalid holiday date {raw!r}") from exc
+        if day.year != year:
+            raise ValueError(
+                f"holiday date {day.isoformat()} is not in target year {year}"
+            )
+        if day.weekday() >= 5:
+            continue  # official announcements include weekend closures; omit them
+        parsed.add(day)
+    ordered = tuple(day.isoformat() for day in sorted(parsed))
+    if len(ordered) < MIN_HOLIDAYS_FOR_YEAR:
+        raise ValueError(
+            f"expected at least {MIN_HOLIDAYS_FOR_YEAR} weekday closure dates "
+            f"for {year}, got {len(ordered)}"
+        )
+    if len(ordered) > MAX_HOLIDAYS_FOR_YEAR:
+        raise ValueError(
+            f"refusing {len(ordered)} weekday closure dates for {year}: "
+            f"more than {MAX_HOLIDAYS_FOR_YEAR} looks implausible"
+        )
+    return ordered
+
+
+def _official_sse_source(source_url: str) -> str:
+    url = (source_url or "").strip()
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in {"http", "https"} or not (
+        host == "sse.com.cn" or host.endswith(".sse.com.cn")
+    ):
+        raise ValueError(
+            "source_url must be an official http(s) sse.com.cn announcement URL"
+        )
+    return url
+
+
+async def submit_xshg_holidays(
+    holiday_dates: Sequence[str],
+    source_url: str,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Validate and persist fallback SSE weekday closures supplied by the agent."""
+    now_utc = _utc_now(now)
+    target_year = target_calendar_year(now_utc)
+    source = _official_sse_source(source_url)
+    ordered = _parse_submitted_dates(holiday_dates, target_year)
+    await save_calendar_holidays(SSE_CALENDAR_ID, target_year, ordered, source)
+    register_calendar_holidays(SSE_CALENDAR_ID, ordered)
+    rescheduled = await reconcile_future_scheduled_automations(now_utc)
+    logger.info(
+        "calendar_holidays.submitted | calendar_id=%s year=%s holidays=%s "
+        "source=%s rescheduled=%s",
+        SSE_CALENDAR_ID,
+        target_year,
+        len(ordered),
+        source,
+        rescheduled,
+    )
+    return {
+        "changed": True,
+        "year": target_year,
+        "holidays": len(ordered),
+        "source": source,
+        "reason": None,
+    }
+
+
+async def _sync_xshg_once(
     now: datetime | None = None,
     *,
     fetch_html: Callable[[], Awaitable[str]] = _fetch_sse_closed_html,
-) -> bool:
-    """Fetch and install the target year's SSE closures if they are missing."""
+) -> dict[str, Any]:
+    """Fetch and store SSE closures; return details about what happened."""
     now_utc = _utc_now(now)
     target_year = target_calendar_year(now_utc)
 
     if extra_holidays_for_year(SSE_CALENDAR_ID, target_year):
-        return False
+        return {"changed": False, "year": target_year, "reason": None}
 
-    html = await fetch_html()
+    try:
+        html = await fetch_html()
+    except Exception as exc:
+        reason = _describe_fetch_error(exc)
+        logger.warning(
+            "calendar_holidays.fetch.failed | calendar_id=%s year=%s url=%s reason=%s",
+            SSE_CALENDAR_ID,
+            target_year,
+            SSE_CLOSED_URL,
+            reason,
+        )
+        return {"changed": False, "year": target_year, "reason": reason}
+
     holiday_dates = parse_sse_closed_holidays(html, target_year)
     if len(holiday_dates) < MIN_HOLIDAYS_FOR_YEAR:
+        title = _page_title(html)
+        reason = (
+            f"SSE page for {target_year} yielded {len(holiday_dates)} verified "
+            f"weekday closure dates (need at least {MIN_HOLIDAYS_FOR_YEAR}); "
+            f"url={SSE_CLOSED_URL} title={title!r}; URL or page format may have changed"
+        )
         logger.warning(
             "calendar_holidays.fetch.unavailable | calendar_id=%s year=%s parsed=%s",
             SSE_CALENDAR_ID,
             target_year,
             len(holiday_dates),
         )
-        return False
+        return {"changed": False, "year": target_year, "reason": reason}
 
     await save_calendar_holidays(
         SSE_CALENDAR_ID, target_year, holiday_dates, SSE_CLOSED_URL
@@ -290,7 +456,23 @@ async def sync_once(
         len(holiday_dates),
         rescheduled,
     )
-    return True
+    return {
+        "changed": True,
+        "year": target_year,
+        "holidays": len(holiday_dates),
+        "source": SSE_CLOSED_URL,
+        "reason": None,
+    }
+
+
+async def sync_once(
+    now: datetime | None = None,
+    *,
+    fetch_html: Callable[[], Awaitable[str]] = _fetch_sse_closed_html,
+) -> bool:
+    """Fetch and install the target year's SSE closures if they are missing."""
+    result = await _sync_xshg_once(now, fetch_html=fetch_html)
+    return bool(result["changed"])
 
 
 class CalendarHolidaySyncer:
