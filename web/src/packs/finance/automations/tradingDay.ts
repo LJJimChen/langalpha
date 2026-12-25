@@ -1,5 +1,4 @@
 import type { TFunction } from 'i18next';
-import type { AutomationCardKind, TriggerFact } from '@/packs/slots/automationCards';
 import type { TriggerKindEntry } from '@/packs/slots/automationTriggers';
 
 export type TradingDayPeriod = 'week' | 'month' | 'quarter' | 'year';
@@ -177,16 +176,4 @@ export const tradingDayKind: TriggerKindEntry = {
   labelKey: 'automation:triggerTradingDay',
   line: (config, t) => formatTradingDayLine(asTradingDay(config), t),
   sentence: (config, t) => formatTradingDaySentence(asTradingDay(config), t),
-};
-
-/** The trading day and its wall time, with the calendar it is read on. */
-function tradingDayFacts(config: unknown, t: TFunction): TriggerFact[] {
-  const trigger = isTradingDayTriggerConfig(config) ? config : null;
-  return [{ label: t('toolArtifact:trigger'), value: formatTradingDayLine(trigger, t) }];
-}
-
-/** How the chat's cards speak of a trading-day automation. */
-export const tradingDayCard: AutomationCardKind = {
-  nounKey: 'toolArtifact:tradingDayTrigger',
-  facts: tradingDayFacts,
 };
