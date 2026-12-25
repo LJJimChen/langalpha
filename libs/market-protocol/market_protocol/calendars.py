@@ -181,6 +181,17 @@ _xcals_built: dict[str, object] = {}
 _xcals_lock = threading.Lock()
 
 
+#: Rule-based calendars whose holidays are generated from exchange rules
+#: rather than a hardcoded yearly list. Build them through the end of next
+#: year so a long-running server never falls into weekday projection after
+#: New Year; the yearly sync rebuilds them when the target year advances.
+_NEXT_YEAR_RULE_CALENDARS = frozenset({"XNYS", "XHKG"})
+
+
+def _utc_today() -> date:
+    return datetime.now(_UTC).date()
+
+
 def _xcals(calendar_id: str):
     cal = _xcals_built.get(calendar_id)
     if cal is not None:
@@ -196,6 +207,10 @@ def _xcals(calendar_id: str):
 
 def _build_xcals(calendar_id: str):
     import exchange_calendars as xcals
+
+    if calendar_id in _NEXT_YEAR_RULE_CALENDARS:
+        end = date(_utc_today().year + 1, 12, 31).isoformat()
+        return xcals.get_calendar(calendar_id, start=_XCALS_START, end=end)
 
     if calendar_id == "XSHG":
         import pandas as pd
@@ -798,6 +813,36 @@ def get_calendar(calendar_id: str) -> MarketCalendar:
     return _xcals_calendar(calendar_id)
 
 
+def _clear_calendar_caches() -> None:
+    _regular_hours.cache_clear()
+    _xcals_calendar.cache_clear()
+    calendar_range.cache_clear()
+    _session_bounds.cache_clear()
+    _day.cache_clear()
+
+
+def refresh_rule_calendars_for_next_year() -> tuple[str, ...]:
+    """Rebuild rule-based calendars that do not yet cover next year.
+
+    US and HK holidays are generated from exchange rules, so they need no
+    yearly announcement; a long-running worker only needs its calendar rebuilt
+    when the calendar year (and therefore the next-year horizon) advances.
+    """
+    target_year = _utc_today().year + 1
+    refreshed: list[str] = []
+    for calendar_id in sorted(_NEXT_YEAR_RULE_CALENDARS):
+        if _xcals(calendar_id).last_session.date().year >= target_year:
+            continue
+        with _xcals_lock:
+            _xcals_built.pop(calendar_id, None)
+        refreshed.append(calendar_id)
+    if refreshed:
+        _clear_calendar_caches()
+        for calendar_id in refreshed:
+            _xcals(calendar_id)
+    return tuple(refreshed)
+
+
 def register_calendar_holidays(
     calendar_id: str, holiday_dates: Iterable[str]
 ) -> tuple[str, ...]:
@@ -811,11 +856,7 @@ def register_calendar_holidays(
     if calendar_holidays.merge_extra_holidays(calendar_id, holiday_dates):
         with _xcals_lock:
             _xcals_built.pop(calendar_id, None)
-        _regular_hours.cache_clear()
-        _xcals_calendar.cache_clear()
-        calendar_range.cache_clear()
-        _session_bounds.cache_clear()
-        _day.cache_clear()
+        _clear_calendar_caches()
     return calendar_holidays.extra_holidays(calendar_id)
 
 

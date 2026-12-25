@@ -155,3 +155,104 @@ def test_saved_years_are_loaded_for_future_years(monkeypatch, year):
 
     assert asyncio.run(calendar_holidays.install_saved_calendar_holidays()) == 1
     register.assert_called_once_with("XSHG", (f"{year}-01-03",))
+
+
+def test_calendar_status_requires_all_three_markets(monkeypatch):
+    last = {
+        "XSHG": datetime(2027, 12, 31, tzinfo=timezone.utc).date(),
+        "XHKG": datetime(2027, 12, 29, tzinfo=timezone.utc).date(),
+        "XNYS": datetime(2027, 12, 31, tzinfo=timezone.utc).date(),
+    }
+    monkeypatch.setattr(
+        calendar_holidays,
+        "extra_holidays_for_year",
+        lambda calendar_id, year: ("2027-01-01",) if calendar_id == "XSHG" else (),
+    )
+    monkeypatch.setattr(
+        calendar_holidays,
+        "calendar_range",
+        lambda calendar_id: (
+            datetime(2000, 1, 1, tzinfo=timezone.utc).date(),
+            last[calendar_id],
+        ),
+    )
+    now = datetime(2026, 12, 26, 16, 0, tzinfo=timezone.utc)
+    status = asyncio.run(calendar_holidays.calendar_status(now))
+    assert status["target_year"] == 2027
+    assert status["complete"] is True
+    assert set(status["calendars"]) == {"XSHG", "XHKG", "XNYS"}
+
+    last["XNYS"] = datetime(2026, 12, 31, tzinfo=timezone.utc).date()
+    status = asyncio.run(calendar_holidays.calendar_status(now))
+    assert status["complete"] is False
+    assert status["calendars"]["XNYS"]["complete"] is False
+
+
+def test_maintenance_automation_activates_once_per_target_year(monkeypatch):
+    from src.server.database import automation as auto_db
+    from src.server.services.automations import lifecycle
+
+    rows = [
+        {
+            "automation_id": "aid",
+            "user_id": "uid",
+            "status": "paused",
+            "metadata": {"calendar_maintenance": True},
+        }
+    ]
+    resume = AsyncMock()
+    update = AsyncMock()
+    monkeypatch.setattr(
+        calendar_holidays,
+        "list_calendar_maintenance_automations",
+        AsyncMock(side_effect=lambda: rows),
+    )
+    monkeypatch.setattr(lifecycle, "resume_automation", resume)
+    monkeypatch.setattr(auto_db, "update_automation", update)
+
+    now = datetime(2026, 12, 26, 16, 0, tzinfo=timezone.utc)
+    assert asyncio.run(calendar_holidays.ensure_calendar_maintenance_automations(now)) == 1
+    resume.assert_awaited_once_with("aid", "uid")
+    update.assert_awaited_once_with(
+        "aid",
+        "uid",
+        metadata={"calendar_maintenance": True, "last_target_year": 2027},
+    )
+
+    rows[0]["metadata"] = {"calendar_maintenance": True, "last_target_year": 2027}
+    rows[0]["status"] = "active"
+    assert asyncio.run(calendar_holidays.ensure_calendar_maintenance_automations(now)) == 0
+
+
+def test_sync_all_reports_errors_and_still_returns_status(monkeypatch):
+    monkeypatch.setattr(
+        calendar_holidays,
+        "refresh_calendar_horizons",
+        AsyncMock(side_effect=RuntimeError("horizon failed")),
+    )
+    monkeypatch.setattr(
+        calendar_holidays,
+        "sync_once",
+        AsyncMock(side_effect=RuntimeError("SSE down")),
+    )
+    monkeypatch.setattr(
+        calendar_holidays,
+        "ensure_calendar_maintenance_automations",
+        AsyncMock(return_value=0),
+    )
+    monkeypatch.setattr(
+        calendar_holidays,
+        "calendar_status",
+        AsyncMock(
+            return_value={
+                "target_year": 2027,
+                "complete": False,
+                "calendars": {},
+            }
+        ),
+    )
+    status = asyncio.run(calendar_holidays.sync_all_market_calendars())
+    assert status["complete"] is False
+    assert len(status["errors"]) == 2
+    assert "horizon failed" in status["errors"][0]
+    assert "SSE down" in status["errors"][1]

@@ -93,6 +93,7 @@ DEFAULT_TOOLS = [
     "get_market_overview",
     "get_options_chain",
     "screen_stocks",
+    "sync_market_calendars",
     "TaskOutput",
     "AskUserQuestion",
     "RunWorkflow",

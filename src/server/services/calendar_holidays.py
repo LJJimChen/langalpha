@@ -14,7 +14,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
-from typing import ClassVar
+from typing import Any, ClassVar
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -23,9 +23,14 @@ from market_protocol.calendar_holidays import (
     extra_holidays_for_year,
     parse_sse_closed_holidays,
 )
-from market_protocol.calendars import register_calendar_holidays
+from market_protocol.calendars import (
+    calendar_range,
+    refresh_rule_calendars_for_next_year,
+    register_calendar_holidays,
+)
 from src.server.database.calendar_holidays import (
     list_active_scheduled_automations,
+    list_calendar_maintenance_automations,
     load_saved_calendar_holidays,
     replace_active_automation_next_run,
     save_calendar_holidays,
@@ -114,6 +119,133 @@ async def reconcile_future_scheduled_automations(
     return changed
 
 
+def _utc_now(now: datetime | None = None) -> datetime:
+    value = now or datetime.now(timezone.utc)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def target_calendar_year(now: datetime | None = None) -> int:
+    """The calendar year the yearly maintenance targets.
+
+    From Dec 25 onward it is next year; otherwise it is the current year,
+    which catches a schedule published late across New Year.
+    """
+    local_date = _utc_now(now).astimezone(SSE_TIMEZONE).date()
+    if local_date.month == 12 and local_date.day >= 25:
+        return local_date.year + 1
+    return local_date.year
+
+
+async def refresh_calendar_horizons(now: datetime | None = None) -> tuple[str, ...]:
+    """Rebuild XNYS/XHKG when the next-year horizon advances."""
+    refreshed = refresh_rule_calendars_for_next_year()
+    if refreshed:
+        rescheduled = await reconcile_future_scheduled_automations(now)
+        logger.info(
+            "calendar_horizons.refreshed | calendars=%s rescheduled=%s",
+            ",".join(refreshed),
+            rescheduled,
+        )
+    return refreshed
+
+
+async def calendar_status(now: datetime | None = None) -> dict[str, Any]:
+    """Verification status for the target year's A-share, HK and US calendars."""
+    now_utc = _utc_now(now)
+    year = target_calendar_year(now_utc)
+    xshg_dates = extra_holidays_for_year(SSE_CALENDAR_ID, year)
+    xshg_last = calendar_range(SSE_CALENDAR_ID)[1]
+    xhkg_last = calendar_range("XHKG")[1]
+    xnys_last = calendar_range("XNYS")[1]
+    calendars = {
+        "XSHG": {
+            "label": "A股",
+            "complete": bool(xshg_dates) and xshg_last.year >= year,
+            "last_session": xshg_last.isoformat(),
+            "verified_holidays": len(xshg_dates),
+        },
+        "XHKG": {
+            "label": "港股",
+            "complete": xhkg_last.year >= year,
+            "last_session": xhkg_last.isoformat(),
+        },
+        "XNYS": {
+            "label": "美股",
+            "complete": xnys_last.year >= year,
+            "last_session": xnys_last.isoformat(),
+        },
+    }
+    return {
+        "target_year": year,
+        "complete": all(item["complete"] for item in calendars.values()),
+        "calendars": calendars,
+    }
+
+
+async def sync_all_market_calendars(now: datetime | None = None) -> dict[str, Any]:
+    """Refresh horizons and A-share holidays, then report coverage."""
+    errors: list[str] = []
+    for label, call in (
+        ("horizons", refresh_calendar_horizons(now)),
+        ("xshg", sync_once(now)),
+        (
+            "maintenance",
+            ensure_calendar_maintenance_automations(now),
+        ),
+    ):
+        try:
+            await call
+        except Exception as exc:
+            errors.append(f"{label}: {exc}")
+            logger.warning("calendar_sync.%s.failed", label, exc_info=True)
+    status = await calendar_status(now)
+    if errors:
+        status["errors"] = errors
+    return status
+
+
+async def ensure_calendar_maintenance_automations(
+    now: datetime | None = None,
+) -> int:
+    """Activate the yearly maintenance thread once per target year."""
+    from src.server.database import automation as auto_db
+    from src.server.services.automations.lifecycle import resume_automation
+
+    now_utc = _utc_now(now)
+    target_year = target_calendar_year(now_utc)
+    activated = 0
+    for row in await list_calendar_maintenance_automations():
+        metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
+        if metadata.get("last_target_year") == target_year:
+            continue
+        automation_id = str(row["automation_id"])
+        user_id = row["user_id"]
+        if row["status"] != "active":
+            try:
+                await resume_automation(automation_id, user_id)
+            except Exception:
+                logger.warning(
+                    "calendar_maintenance.resume_failed | automation_id=%s status=%s",
+                    automation_id,
+                    row["status"],
+                    exc_info=True,
+                )
+                continue
+        metadata = {**metadata, "last_target_year": target_year}
+        await auto_db.update_automation(
+            automation_id, user_id, metadata=metadata
+        )
+        activated += 1
+        logger.info(
+            "calendar_maintenance.activated | automation_id=%s target_year=%s",
+            automation_id,
+            target_year,
+        )
+    return activated
+
+
 async def _fetch_sse_closed_html() -> str:
     async with httpx.AsyncClient(
         timeout=FETCH_TIMEOUT_S, follow_redirects=True, headers=_HEADERS
@@ -129,17 +261,8 @@ async def sync_once(
     fetch_html: Callable[[], Awaitable[str]] = _fetch_sse_closed_html,
 ) -> bool:
     """Fetch and install the target year's SSE closures if they are missing."""
-    now_utc = now or datetime.now(timezone.utc)
-    if now_utc.tzinfo is None:
-        now_utc = now_utc.replace(tzinfo=timezone.utc)
-    local_date = now_utc.astimezone(SSE_TIMEZONE).date()
-    # The last week of the year targets next year's schedule; earlier (and
-    # early January) targets this year's, catching an announcement that came
-    # after the last calendar sync.
-    if local_date.month == 12 and local_date.day >= 25:
-        target_year = local_date.year + 1
-    else:
-        target_year = local_date.year
+    now_utc = _utc_now(now)
+    target_year = target_calendar_year(now_utc)
 
     if extra_holidays_for_year(SSE_CALENDAR_ID, target_year):
         return False
@@ -209,12 +332,19 @@ class CalendarHolidaySyncer:
 
     async def _loop(self) -> None:
         while not self._stop.is_set():
-            try:
-                await sync_once()
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                logger.warning("calendar_holidays.sync.failed", exc_info=True)
+            for label, call in (
+                ("horizons", refresh_calendar_horizons),
+                ("holidays", sync_once),
+                ("maintenance", ensure_calendar_maintenance_automations),
+            ):
+                try:
+                    await call()
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.warning(
+                        "calendar_holidays.%s.failed", label, exc_info=True
+                    )
             try:
                 await asyncio.wait_for(self._stop.wait(), timeout=SYNC_INTERVAL_S)
             except TimeoutError:

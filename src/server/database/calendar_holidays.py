@@ -64,6 +64,37 @@ async def list_active_scheduled_automations() -> list[dict[str, Any]]:
             return list(await cur.fetchall())
 
 
+async def list_calendar_maintenance_automations() -> list[dict[str, Any]]:
+    """The automations marked as the yearly calendar-maintenance thread."""
+    async with get_db_connection() as conn:
+        async with conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                SELECT automation_id, user_id, status, metadata
+                FROM automations
+                WHERE metadata->>'calendar_maintenance' = 'true'
+                """
+            )
+            return list(await cur.fetchall())
+
+
+async def pause_calendar_maintenance_automation(automation_id: str) -> bool:
+    """Pause a calendar-maintenance automation after its sync is complete."""
+    async with get_db_connection() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                """
+                UPDATE automations
+                SET status = 'paused', next_run_at = NULL
+                WHERE automation_id = %s
+                  AND status = 'active'
+                  AND metadata->>'calendar_maintenance' = 'true'
+                """,
+                (automation_id,),
+            )
+            return cur.rowcount > 0
+
+
 async def replace_active_automation_next_run(
     automation_id: Any,
     expected: datetime,

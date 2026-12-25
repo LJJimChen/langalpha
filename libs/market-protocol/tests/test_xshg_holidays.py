@@ -2,6 +2,7 @@
 
 from datetime import date
 
+from market_protocol import calendars
 from market_protocol.calendar_holidays import (
     XSHG_EXTRA_HOLIDAYS,
     parse_sse_closed_holidays,
@@ -42,6 +43,20 @@ def test_2027_closures_skip_to_their_reopening_sessions():
     assert sessions_between("XSHG", date(2027, 10, 1), date(2027, 10, 8)) == (
         date(2027, 10, 8),
     )
+
+
+def test_rule_calendars_cover_the_next_year():
+    next_year = calendars._utc_today().year + 1
+    assert calendar_range("XNYS")[1].year >= next_year
+    assert calendar_range("XHKG")[1].year >= next_year
+
+
+def test_rule_calendars_rebuild_when_the_year_advances(monkeypatch):
+    monkeypatch.setattr(calendars, "_utc_today", lambda: date(2027, 12, 26))
+    refreshed = calendars.refresh_rule_calendars_for_next_year()
+    assert set(refreshed) <= {"XNYS", "XHKG"}
+    assert calendar_range("XNYS")[1].year >= 2028
+    assert calendar_range("XHKG")[1].year >= 2028
 
 
 def test_parser_reads_ranges_single_days_and_skips_extra_weekends():

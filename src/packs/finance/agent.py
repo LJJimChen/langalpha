@@ -39,6 +39,7 @@ def _tool_sets(build: ToolBuild) -> tuple[ToolSet, ...]:
         screen_stocks,
     )
     from src.tools.chart_annotation import CHART_LAYER_TOOLS
+    from src.tools.market_data.calendar_tool import sync_market_calendars
     from src.tools.market_watch import watch_market
     from src.tools.sec.tool import create_sec_filing_tool
 
@@ -49,6 +50,7 @@ def _tool_sets(build: ToolBuild) -> tuple[ToolSet, ...]:
         get_market_overview,  # Single-day market snapshot (indices + US sectors)
         get_options_chain,  # Options contracts chain with snapshot pricing
         screen_stocks,  # Stock screener with filters
+        sync_market_calendars,  # Yearly calendar maintenance thread tool
     )
     tools = [
         # SEC filings; full text to data/sec/
