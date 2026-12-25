@@ -30,7 +30,7 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -62,6 +62,7 @@ from src.server.models.automation import (
     parse_delivery,
     region_zone,
     run_time,
+    schedule_field,
     thread_fields,
 )
 from src.server.services.automations import lifecycle
@@ -197,7 +198,9 @@ def _state(row: dict[str, Any]) -> dict[str, Any]:
     """What the server keeps about the automation; read-only in the file."""
     tz = row.get("timezone")
     state: dict[str, Any] = {"automation_id": str(row["automation_id"])}
-    if row["trigger_type"] == "cron" and row.get("next_run_at"):
+    if row.get("next_run_at") and (
+        row["trigger_type"] == "cron" or packs.automation_scheduled(row["trigger_type"])
+    ):
         state["next_run_at"] = _iso(row["next_run_at"], tz)
     last = row.get("last_execution")
     if last:
@@ -270,7 +273,7 @@ class _Entry(BaseModel):
     name: str | None = None
     description: str | None = None
     status: str | None = None
-    trigger_type: Literal["cron", "once", "price"] | None = None
+    trigger_type: str | None = None
     cron_expression: str | None = None
     next_run_at: datetime | None = None
     trigger_config: dict[str, Any] | None = None
@@ -532,7 +535,8 @@ def _plan_create(entry: _Entry, call: CallContext, zone: str, problems: _Problem
     if kind is None:
         problems.add(
             "trigger_type",
-            'required: "cron" (with cron_expression), "once" (with next_run_at) or "price" (with trigger_config)',
+            'required: "cron" (with cron_expression), "once" (with next_run_at), "price" '
+            "(with trigger_config), or another trigger type with trigger_config",
         )
         return None
 
@@ -557,7 +561,9 @@ def _plan_create(entry: _Entry, call: CallContext, zone: str, problems: _Problem
     for other_kind, kind_field in SCHEDULE_FIELD.items():
         value = getattr(entry, kind_field)
         # Another kind's field left null reads as absent, as on an update.
-        if kind_field in written and (other_kind == kind or value is not None):
+        if kind_field in written and (
+            kind_field == schedule_field(kind) or value is not None
+        ):
             data[kind_field] = value
     when = data.get("next_run_at")
     if when is not None and when.tzinfo is None:
@@ -593,7 +599,7 @@ def _plan_update(entry: _Entry, raw: dict[str, Any], row: dict[str, Any], proble
             continue  # an omitted field keeps its value
         value = getattr(entry, key)
         if value is None and key in SCHEDULE_FIELD.values():
-            if key != SCHEDULE_FIELD[kind]:
+            if key != schedule_field(kind):
                 continue  # another kind's schedule field, left null, is absent
             if current.get(key) is None:
                 # A one-time automation claimed or completed shows null, and

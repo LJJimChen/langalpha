@@ -12,6 +12,7 @@ from chartkit.protocol import CHART_VIEWS_ENV, OUTBOX_KIND
 
 from src.packs import HttpPart, Pack, ServerPart, TurnIds
 from src.packs.finance.agent import AGENT
+from src.packs.finance.trading_days import AUTOMATION_GUIDE, automation_next_run
 
 if TYPE_CHECKING:
     from fastapi import APIRouter
@@ -610,7 +611,7 @@ PACK = Pack(
         # order reconciler order wakeups.
         wakeup_kinds=("price", "order"),
         wakeup_handlers=_wakeup_handlers,
-        automation_triggers=("price",),
+        automation_triggers=("price", "trading_day"),
         connector_families=_connector_families,
         outbox_alerts=_outbox_alerts,
         pending_work=_OrdersInFlight,
@@ -620,6 +621,8 @@ PACK = Pack(
         private_artifact_keys=("order_receipt",),
         settings_changed=_settings_changed,
         automation_text=_automation_text,
+        automation_next_run=automation_next_run,
+        automation_guide=AUTOMATION_GUIDE,
         thread_cache_keys=_thread_cache_keys,
         command_outbox=_command_outbox,
         comment_anchors=_comment_anchors,

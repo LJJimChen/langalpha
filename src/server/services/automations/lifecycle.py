@@ -19,13 +19,20 @@ from uuid import UUID
 
 import httpx
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from src.config import settings
 from src.config.settings import channel_gateway_configured
 from src.llms.claude_code import is_claude_code_model
 from src.llms.llm import get_configured_llm_models
 from src.llms.preferences import custom_model_names
-from src.packs import PackError, automation_triggers, stored_name_problem
+from src.packs import (
+    PackError,
+    automation_next_run,
+    automation_scheduled,
+    automation_triggers,
+    stored_name_problem,
+)
 from src.server.database import automation as auto_db
 from src.server.database import automation_executions as exec_db
 from src.server.database import conversation as conversation_db
@@ -47,6 +54,7 @@ from src.server.models.automation import (
     DeliveryConfig,
     delivery_overflow,
     on_clock,
+    schedule_field,
 )
 from src.server.services.automation_scheduler import AutomationScheduler
 from src.server.services.automation_outcomes import Outcome
@@ -58,6 +66,7 @@ from src.server.utils.api import (
     require_thread_owner,
     require_workspace_owner,
 )
+from src.server.utils.error_sanitization import validation_error_text
 from src.server.utils.pg_sanitize import normalize_uuid
 from src.tools.messaging import tools as messaging
 
@@ -97,7 +106,7 @@ def _trigger_types(added: tuple[str, ...]) -> tuple[str, ...]:
             raise PackError(
                 f"a part declares the automation trigger type {kind!r}, which is a base type"
             )
-        if kind not in SCHEDULE_FIELD:
+        if kind not in SCHEDULE_FIELD and not automation_scheduled(kind):
             raise PackError(
                 f"a part declares the automation trigger type {kind!r}, which automations have no "
                 "schedule field for"
@@ -125,9 +134,16 @@ def trigger_edit_refusal(
     """Why an edit setting the fields ``changed`` names cannot be saved to a
     row whose trigger is ``kind``, or None: only one that rewrites the
     trigger's schedule arms it again, so only that one is refused."""
-    if SCHEDULE_FIELD.get(kind) not in changed:
+    if kind is None or schedule_field(kind) not in changed:
         return None
     return trigger_refusal(kind)
+
+
+def _invalid_schedule_config(kind: str, exc: Exception) -> AutomationRefusal:
+    detail = validation_error_text(exc) if isinstance(exc, ValidationError) else str(exc)
+    return AutomationRefusal(
+        f"Invalid {kind} trigger config: {detail}", field="trigger_config"
+    )
 
 
 class DeliveryRefused(AutomationRefusal):
@@ -445,12 +461,24 @@ async def create_automation(
     """
     if (refusal := trigger_refusal(data.trigger_type)) is not None:
         raise refusal
-    # A price trigger has no next_run_at: the price monitor fires it.
-    next_run_at = (
-        AutomationScheduler.calculate_first_run(data.cron_expression, data.timezone)
-        if data.trigger_type == "cron"
-        else data.next_run_at
-    )
+    # A price trigger has no next_run_at: the price monitor fires it. A pack's
+    # clock-scheduled trigger computes its first run from its config.
+    if data.trigger_type == "cron":
+        next_run_at = AutomationScheduler.calculate_first_run(
+            data.cron_expression, data.timezone
+        )
+    elif data.trigger_type != "once" and automation_scheduled(data.trigger_type):
+        try:
+            next_run_at = automation_next_run(
+                data.trigger_type,
+                data.trigger_config,
+                datetime.now(timezone.utc),
+                data.timezone,
+            )
+        except (ValidationError, ValueError) as exc:
+            raise _invalid_schedule_config(data.trigger_type, exc) from exc
+    else:
+        next_run_at = data.next_run_at
 
     workspace_id = await _placement(user_id, data.workspace_id, conn)
     await require_target_ownership(
@@ -625,6 +653,25 @@ async def update_automation(
         update_kwargs["next_run_at"] = AutomationScheduler.calculate_first_run(
             cron_expr, tz_name
         )
+    elif automation_scheduled(kind) and (
+        "trigger_config" in update.model_fields_set or "timezone" in update.model_fields_set
+    ):
+        config = (
+            update.trigger_config
+            if "trigger_config" in update.model_fields_set
+            else current.get("trigger_config")
+        )
+        try:
+            computed = automation_next_run(
+                kind,
+                config,
+                datetime.now(timezone.utc),
+                tz_name or "UTC",
+            )
+        except (ValidationError, ValueError) as exc:
+            raise _invalid_schedule_config(kind, exc) from exc
+        if current["status"] == "active" and computed is not None:
+            update_kwargs["next_run_at"] = computed
 
     # The thread it was saved from is written once, at create: a metadata
     # write replaces the whole column, so it carries the stored one over.
@@ -746,6 +793,18 @@ async def resume_automation(
         # Disabled by the run it already had: back on, it waits for Run now,
         # as a one-time automation whose run failed does.
         update_kwargs["next_run_at"] = when if when and when > datetime.now(timezone.utc) else None
+    elif automation_scheduled(current["trigger_type"]):
+        try:
+            computed = automation_next_run(
+                current["trigger_type"],
+                current.get("trigger_config"),
+                datetime.now(timezone.utc),
+                current.get("timezone") or "UTC",
+            )
+        except (ValidationError, ValueError) as exc:
+            raise _invalid_schedule_config(current["trigger_type"], exc) from exc
+        if computed is not None:
+            update_kwargs["next_run_at"] = computed
     # A price trigger has no next_run_at: it is only re-activated.
 
     return await auto_db.update_automation(

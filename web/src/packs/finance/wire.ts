@@ -5,6 +5,7 @@ import type { ThreadQuote } from './chat/threadQuotesContext';
 import type { WakeupOrder, WakeupPrice } from './wakeups/types';
 import type { PriceFormFields, PriceTriggerConfig } from './automations/types';
 import type { ReplayFeed } from './replay/replayFeed';
+import type { TradingDayFormFields, TradingDayTriggerConfig } from './automations/tradingDay';
 
 declare module '@/packs/wire' {
   interface PackRequestContext {
@@ -50,9 +51,10 @@ declare module '@/packs/wire' {
 
   interface PackAutomationTriggers {
     price: PriceTriggerConfig;
+    trading_day: TradingDayTriggerConfig;
   }
 
-  interface PackAutomationFormFields extends PriceFormFields {}
+  interface PackAutomationFormFields extends PriceFormFields, TradingDayFormFields {}
 
   interface PackWakeupFields {
     /** What a `price` wakeup waits on; null on any other kind. */

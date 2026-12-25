@@ -25,6 +25,8 @@ src.packs.ServerPart: dataclass frozen
 src.packs.ServerPart.argument_sources: field Callable[[], Mapping[str, ArgumentSource]] | None = None
 src.packs.ServerPart.audience_sources: field Callable[[], Mapping[str, AudienceSource]] | None = None
 src.packs.ServerPart.auth_providers: field tuple[str, ...] = ()
+src.packs.ServerPart.automation_guide: field str = ''
+src.packs.ServerPart.automation_next_run: field Callable[[str, Any, datetime, str], datetime | None] | None = None
 src.packs.ServerPart.automation_text: field Callable[[str, Any], str | None] | None = None
 src.packs.ServerPart.automation_triggers: field tuple[str, ...] = ()
 src.packs.ServerPart.boot_checks: field tuple[Callable[[], None], ...] = ()
@@ -61,6 +63,9 @@ src.packs.TurnIds.user_id: required field #1 str | None
 src.packs.TurnIds.workspace_id: required field #2 str
 src.packs.absent_agent_parts: def () -> tuple[AgentPart, ...]
 src.packs.agent_parts: def () -> tuple[AgentPart, ...]
+src.packs.automation_guides: def () -> str
+src.packs.automation_next_run: def (trigger_type: str, trigger_config: Any, after: datetime, timezone: str) -> datetime | None
+src.packs.automation_scheduled: def (trigger_type: str) -> bool
 src.packs.automation_text: def (trigger_type: str, trigger_config: Any) -> str | None
 src.packs.automation_triggers: def () -> tuple[str, ...]
 src.packs.declared: def (field: str) -> Declared
@@ -1084,6 +1089,9 @@ src.packs.ServerPart
 src.packs.TurnIds
 src.packs.absent_agent_parts
 src.packs.agent_parts
+src.packs.automation_guides
+src.packs.automation_next_run
+src.packs.automation_scheduled
 src.packs.automation_text
 src.packs.automation_triggers
 src.packs.declared

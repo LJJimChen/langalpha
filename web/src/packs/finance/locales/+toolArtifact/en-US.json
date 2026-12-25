@@ -321,6 +321,7 @@
   "trigger": "Trigger",
   "retrigger": "Retrigger",
   "priceTrigger": "Price",
+  "tradingDayTrigger": "Trading day",
   "sectorName": {
     "technology": "Technology",
     "informationTechnology": "Information Technology",

@@ -315,6 +315,7 @@
   "trigger": "触发条件",
   "retrigger": "重复触发",
   "priceTrigger": "价格",
+  "tradingDayTrigger": "交易日",
   "sectorName": {
     "technology": "科技",
     "informationTechnology": "信息技术",

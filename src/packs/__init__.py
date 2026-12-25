@@ -33,6 +33,8 @@ from src.config import pack_roots as roots
 from src.config.core import get_infrastructure_config
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from fastapi import APIRouter
 
     from harness.agent.parts import AgentPart
@@ -267,6 +269,18 @@ class ServerPart:
     ``""`` for nothing to say, or None to leave the type to the server. Only
     the part that declares a type is asked about it.
 
+    ``automation_next_run`` computes the next firing of a trigger type the pack
+    schedules by the clock, called with the type, the stored trigger config,
+    the time after which the next run must fall, and the automation's timezone.
+    It returns that run in UTC, or None for a type the pack fires without a
+    schedule (such as an event trigger). It raises ``ValueError`` (including
+    ``pydantic.ValidationError``) when the config is invalid. Only the part
+    that declares the type is asked about it.
+
+    ``automation_guide`` is Markdown the pack adds to the automations folder's
+    README, documenting the trigger types it declares to the agent. Each
+    running pack's guide follows the base README in pack order.
+
     ``thread_cache_keys`` names the cache keys the pack keeps for one
     thread, which the server deletes with its own once the thread's delete
     has committed, so a thread id made again never finds them.
@@ -374,6 +388,8 @@ class ServerPart:
     private_artifact_keys: tuple[str, ...] = ()
     settings_changed: Callable[[frozenset[str]], Awaitable[None]] | None = None
     automation_text: Callable[[str, Any], str | None] | None = None
+    automation_next_run: Callable[[str, Any, datetime, str], datetime | None] | None = None
+    automation_guide: str = ""
     thread_cache_keys: Callable[[str], tuple[str, ...]] | None = None
     command_outbox: Callable[[], Mapping[str, CommandOutboxTaker]] | None = None
     comment_anchors: Callable[[], Mapping[str, AnchorRenderer]] | None = None
@@ -738,6 +754,52 @@ def automation_text(trigger_type: str, trigger_config: Any) -> str | None:
         word = pack.server.automation_text
         return None if word is None else word(trigger_type, trigger_config)
     return None
+
+
+def _automation_part(trigger_type: str) -> ServerPart | None:
+    """The server's own part or running pack that declares ``trigger_type``,
+    or None when nothing runs it."""
+    for pack in (*_builtin(), *load_packs()):
+        if pack.server is not None and trigger_type in pack.server.automation_triggers:
+            return pack.server
+    return None
+
+
+def automation_scheduled(trigger_type: str) -> bool:
+    """Whether the part declaring ``trigger_type`` schedules it by the clock.
+
+    A part may declare both event triggers and clock-scheduled triggers; the
+    callback's ``scheduled_trigger_types`` marks a subset when it does, else
+    every type the part declares is scheduled.
+    """
+    part = _automation_part(trigger_type)
+    if part is None or part.automation_next_run is None:
+        return False
+    clocked = getattr(part.automation_next_run, "scheduled_trigger_types", None)
+    return clocked is None or trigger_type in clocked
+
+
+def automation_next_run(
+    trigger_type: str,
+    trigger_config: Any,
+    after: datetime,
+    timezone: str,
+) -> datetime | None:
+    """The next firing of ``trigger_type`` after ``after``, in UTC, from the
+    server's own part or running pack that declares it; None when nothing
+    declares it or it fires without a schedule."""
+    part = _automation_part(trigger_type)
+    if part is None or part.automation_next_run is None:
+        return None
+    return part.automation_next_run(trigger_type, trigger_config, after, timezone)
+
+
+def automation_guides() -> str:
+    """The running packs' Markdown guidance on their automation trigger types,
+    in pack order, for the automations folder README."""
+    return "\n\n".join(
+        guide for _, guide in declared("automation_guide").running if guide.strip()
+    )
 
 
 def thread_cache_keys(thread_id: str) -> tuple[str, ...]:

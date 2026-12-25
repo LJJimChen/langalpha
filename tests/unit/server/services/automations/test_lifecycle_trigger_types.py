@@ -40,8 +40,8 @@ def test_the_base_fires_cron_and_once(without_finance):
 
 
 @pytest.mark.pack("finance")
-def test_finance_fires_price_after_the_base_types():
-    assert lifecycle.trigger_types() == ("cron", "once", "price")
+def test_finance_fires_its_triggers_after_the_base_types():
+    assert lifecycle.trigger_types() == ("cron", "once", "price", "trading_day")
 
 
 @pytest.mark.asyncio

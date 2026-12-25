@@ -16,6 +16,7 @@ import { StatusGlyph } from '@/pages/Automations/components/StatusMark';
 import { useAutomations } from '@/pages/Automations/hooks/useAutomations';
 import { useAutomationMutations } from '@/pages/Automations/hooks/useAutomationMutations';
 import { useOrderedGroups, type OrderedGroup } from '@/pages/Automations/hooks/useOrderedGroups';
+import { isBaseTriggerType, triggerKind } from '@/pages/Automations/utils/triggerKinds';
 import {
   automationActions,
   automationCensus,
@@ -56,6 +57,9 @@ function triggerLabel(a: Automation, t: TFunction): string {
       : t('dashboard:widgets.automations.trigger.price');
   }
   if (a.trigger_type === 'once') return t('dashboard:widgets.automations.trigger.once');
+  if (!isBaseTriggerType(a.trigger_type)) {
+    return triggerKind(a.trigger_type)?.line(a.trigger_config, t) ?? a.trigger_type;
+  }
   if (a.cron_expression) return t('dashboard:widgets.automations.trigger.cron');
   return t('dashboard:widgets.automations.trigger.auto');
 }

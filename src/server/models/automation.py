@@ -22,6 +22,7 @@ from pydantic import (
     model_validator,
 )
 
+from src.packs import declared as declared_parts
 from src.server.utils.error_sanitization import validation_error_text
 from src.utils.timezone_utils import zone_or_none
 
@@ -317,14 +318,31 @@ def future_run(when: datetime, tz_name: Optional[str]) -> datetime:
 # =============================================================================
 
 
-TriggerType = Literal["cron", "once", "price"]
+TriggerType = str
 
-# The schedule field each kind of trigger reads, and reads alone.
+# The schedule field each known kind of trigger reads, and reads alone. A
+# pack's trigger type reads trigger_config too, through ``schedule_field``.
 SCHEDULE_FIELD: Dict[str, str] = {
     "cron": "cron_expression",
     "once": "next_run_at",
     "price": "trigger_config",
 }
+
+
+def schedule_field(kind: str) -> str:
+    """The schedule field ``kind`` reads, and reads alone."""
+    return SCHEDULE_FIELD.get(kind, "trigger_config")
+
+
+def _known_trigger_type(kind: str) -> str:
+    """Accept the base types, the legacy pack-owned price type, and every type
+    a part declares on disk."""
+    declared = {
+        name for _, kinds in declared_parts("automation_triggers").all for name in kinds
+    }
+    if kind in ("cron", "once", "price") or kind in declared:
+        return kind
+    raise ValueError(f"unknown trigger_type {kind!r}")
 
 # A crypto, currency or futures symbol is refused: the monitor has no feed
 # for any of them, so it would be saved as a stock that never quotes. Bare
@@ -396,7 +414,7 @@ class _ScheduleFields(BaseModel):
     )
     trigger_config: Optional[Dict[str, Any]] = Field(
         default=None,
-        description="Trigger parameters. Required for 'price' type (PriceTriggerConfig schema).",
+        description="Trigger parameters. Required and validated by each trigger type that uses it.",
     )
     next_run_at: Optional[datetime] = Field(
         None,
@@ -410,34 +428,6 @@ class _ScheduleFields(BaseModel):
             raise ValueError(f"Invalid cron expression: '{v}'")
         if v is not None:
             _refuse_misread_cron(v)
-        return v
-
-    @field_validator("trigger_config")
-    @classmethod
-    def _price_monitor_can_read(
-        cls, v: Optional[Dict[str, Any]]
-    ) -> Optional[Dict[str, Any]]:
-        # The monitor skips a config it cannot parse without a word, so one
-        # stored unchecked leaves an alert that reads as watching and never
-        # fires. The config is stored as sent, the monitor parses it again;
-        # only the symbol is stored as the monitor reads it (600519.SH, SPX).
-        if v is not None:
-            try:
-                config = PriceTriggerConfig(**v)
-            except ValidationError as e:
-                raise ValueError(f"Invalid price trigger config: {validation_error_text(e)}")
-            if is_pair_symbol(config.symbol):
-                raise ValueError(
-                    f"Invalid price trigger config: '{config.symbol}' is a crypto, currency or futures "
-                    "symbol; price alerts cannot watch those"
-                )
-            if is_unsuffixed_code(config.symbol):
-                raise ValueError(
-                    f"Invalid price trigger config: '{config.symbol}' is a bare number, which names no "
-                    "market; add its exchange suffix, as in 600519.SH, 830799.BJ, 0700.HK, 7203.T, "
-                    "005930.KS or 2330.TW"
-                )
-            v = {**v, "symbol": config.symbol}
         return v
 
     @field_validator("timezone")
@@ -455,14 +445,40 @@ class _ScheduleFields(BaseModel):
     def _refuse_other_kinds(self, kind: str) -> None:
         # Refused rather than stored: a next_run_at on a price row would have
         # the scheduler claim and fire it.
+        own = schedule_field(kind)
         foreign = [
             field for other, field in SCHEDULE_FIELD.items()
-            if other != kind and getattr(self, field) is not None
+            if other != kind and field != own and getattr(self, field) is not None
         ]
         if foreign:
             raise ValueError(
                 f"{', '.join(foreign)} doesn't apply to a '{kind}' automation"
             )
+
+    def _price_monitor_can_read(self) -> None:
+        # The monitor skips a config it cannot parse without a word, so one
+        # stored unchecked leaves an alert that reads as watching and never
+        # fires. The config is stored as sent, the monitor parses it again;
+        # only the symbol is stored as the monitor reads it (600519.SH, SPX).
+        v = self.trigger_config
+        if v is None:
+            return
+        try:
+            config = PriceTriggerConfig(**v)
+        except ValidationError as e:
+            raise ValueError(f"Invalid price trigger config: {validation_error_text(e)}")
+        if is_pair_symbol(config.symbol):
+            raise ValueError(
+                f"Invalid price trigger config: '{config.symbol}' is a crypto, currency or futures "
+                "symbol; price alerts cannot watch those"
+            )
+        if is_unsuffixed_code(config.symbol):
+            raise ValueError(
+                f"Invalid price trigger config: '{config.symbol}' is a bare number, which names no "
+                "market; add its exchange suffix, as in 600519.SH, 830799.BJ, 0700.HK, 7203.T, "
+                "005930.KS or 2330.TW"
+            )
+        self.trigger_config = {**v, "symbol": config.symbol}
 
 
 def _refuse_retired_agent_mode(value: Any) -> Any:
@@ -536,6 +552,11 @@ class AutomationCreate(_ScheduleFields):
         default=None, description="Arbitrary metadata"
     )
 
+    @field_validator("trigger_type")
+    @classmethod
+    def _known_kind(cls, value: str) -> str:
+        return _known_trigger_type(value)
+
     @model_validator(mode="before")
     @classmethod
     def _retired_agent_mode(cls, value: Any) -> Any:
@@ -543,10 +564,12 @@ class AutomationCreate(_ScheduleFields):
 
     @model_validator(mode="after")
     def _schedule_fits_the_kind(self) -> "AutomationCreate":
-        field = SCHEDULE_FIELD[self.trigger_type]
+        field = schedule_field(self.trigger_type)
         if getattr(self, field) is None:
             raise ValueError(f"{field} is required for trigger_type='{self.trigger_type}'")
         self._refuse_other_kinds(self.trigger_type)
+        if self.trigger_type == "price":
+            self._price_monitor_can_read()
         return self
 
 
@@ -584,6 +607,11 @@ class AutomationUpdate(_ScheduleFields):
     )
     metadata: Optional[Dict[str, Any]] = None
 
+    @field_validator("trigger_type")
+    @classmethod
+    def _known_kind(cls, value: Optional[str]) -> Optional[str]:
+        return None if value is None else _known_trigger_type(value)
+
     @model_validator(mode="before")
     @classmethod
     def _retired_agent_mode(cls, value: Any) -> Any:
@@ -593,6 +621,8 @@ class AutomationUpdate(_ScheduleFields):
     def _keeps_the_stored_kind(self, info: ValidationInfo) -> "AutomationUpdate":
         kind = (info.context or {}).get("trigger_type")
         if kind is None:
+            if self.trigger_type == "price":
+                self._price_monitor_can_read()
             return self
         if self.trigger_type not in (None, kind):
             raise ValueError(
@@ -600,6 +630,8 @@ class AutomationUpdate(_ScheduleFields):
                 f"'{self.trigger_type}'; create a new automation instead"
             )
         self._refuse_other_kinds(kind)
+        if kind == "price":
+            self._price_monitor_can_read()
         return self
 
 

@@ -16,6 +16,7 @@ from uuid import uuid4
 from croniter import croniter
 from zoneinfo import ZoneInfo
 
+from src.packs import automation_next_run, automation_scheduled, automation_triggers
 from src.server.database import automation as auto_db
 from src.server.database import automation_executions as exec_db
 from src.server.services import automation_computer_wait
@@ -209,9 +210,15 @@ class AutomationScheduler:
         loop, since its webhooks can take a channel's timeout each and must
         not hold up the next claim."""
         now = datetime.now(timezone.utc)
+        clocked = (
+            "cron",
+            "once",
+            *(kind for kind in automation_triggers() if automation_scheduled(kind)),
+        )
         claimed = await auto_db.claim_due_automations(
             now=now,
             server_id=self._server_id,
+            trigger_types=clocked,
         )
         if claimed:
             logger.info(f"[SCHEDULER] Claimed {len(claimed)} due automations")
@@ -229,6 +236,22 @@ class AutomationScheduler:
                     next_run = self._calculate_next_run(
                         automation["cron_expression"],
                         automation.get("timezone", "UTC"),
+                    )
+                    await auto_db.update_automation_next_run(automation_id, next_run)
+                except Exception as e:
+                    logger.error(
+                        f"[SCHEDULER] Scheduling the next run failed, so it has "
+                        f"none until rescheduled: automation_id={automation_id} "
+                        f"error={e}",
+                        exc_info=True,
+                    )
+            elif automation_scheduled(automation["trigger_type"]):
+                try:
+                    next_run = automation_next_run(
+                        automation["trigger_type"],
+                        automation.get("trigger_config"),
+                        datetime.now(timezone.utc),
+                        automation.get("timezone") or "UTC",
                     )
                     await auto_db.update_automation_next_run(automation_id, next_run)
                 except Exception as e:

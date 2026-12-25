@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from src.packs import automation_guides
 from src.server.agent_files.db_json_folder import DbJsonFolderRoute
 from src.server.agent_files.db_json_route import README_FILE
 from harness.core.paths import SandboxLayout
@@ -139,10 +140,10 @@ A new one needs only what has no default, e.g. `aapl-below-200.json`:
 | name           | yes | What the user sees; up to 255 characters. |
 | description    | no  | Free text. |
 | status         | no  | `active` (default) or `paused`. The server also sets `executing` (a price alert firing now), `completed` (a one-time or one-shot run finished) and `disabled` (switched off, see `state.disable_reason`); set `active` to resume a disabled one. A `completed` one won't run on its own again: write a new file for another run. |
-| trigger_type   | no  | `cron`, `once` or `price`; inferred from the schedule field you give. Fixed once created: to change it, create a new automation and delete the old one. |
+| trigger_type   | no  | `cron`, `once`, `price`, or a trigger type a pack adds. `cron_expression` infers `cron` and `next_run_at` infers `once`; set it explicitly when you use `trigger_config` with a pack's trigger type (with no `trigger_type`, `trigger_config` is a price alert). Fixed once created: to change it, create a new automation and delete the old one. |
 | cron_expression| cron | 5-field cron on the automation's clock: `0 9 * * 1-5` weekdays 9:00, `0 */4 * * *` every 4 hours, `30 8 1 * *` the 1st at 8:30. No seconds field; a step can't span fields (no "every 90 minutes"). |
 | next_run_at    | once | A future ISO time with a time of day, e.g. `2026-10-01T09:00:00`. Without an offset it is read in `timezone`. |
-| trigger_config | price | See Price alerts. |
+| trigger_config | pack trigger | The trigger type's own configuration. For `price`, see Price alerts; a pack's trigger types are described below. |
 | timezone       | no  | IANA region name, e.g. `America/New_York` (not `EST`, which ignores daylight saving). Defaults to the user's timezone. Changing it keeps a one-time automation's moment, since `next_run_at` carries its offset. |
 | instruction    | yes | The prompt each run executes. |
 | workspace_id   | no  | Where each run happens. Defaults to this workspace. `home`: the Chief of Staff runs it from the user's Home rather than in one workspace. Another workspace's id runs it there. |
@@ -180,7 +181,7 @@ you save a price alert.
 ## state (read-only)
 
 - `automation_id`: the server's id for the automation.
-- `next_run_at`: when a cron automation runs next.
+- `next_run_at`: when a clock-scheduled automation (such as `cron` or a pack's scheduled trigger) runs next.
 - `last_run`: its newest run, absent before the first. `status` is `pending`,
   `waiting` (queued behind the turn running on its thread), `running`,
   `completed`, `failed`, `timeout` or `skipped`, as of `at`. `thread_id` is the
@@ -215,6 +216,10 @@ class AutomationsBackend(DbJsonFolderRoute):
         "Automation files are read-only through the file panel. "
         "Edit via the Automations page or ask the agent to update them."
     )
+
+    async def _readme(self) -> str:
+        guide = automation_guides()
+        return f"{self.readme_content}\n\n{guide}" if guide else self.readme_content
     undeletable = (
         "Automation files cannot be deleted through the file panel. "
         "Manage automations via the Automations page."

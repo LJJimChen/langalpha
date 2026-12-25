@@ -9,6 +9,7 @@ status filters stay here because every automation read carries its newest run.
 import logging
 import re
 import unicodedata
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
@@ -571,11 +572,17 @@ async def claim_due_automations(
     now: datetime,
     server_id: str,
     limit: int = 10,
+    trigger_types: Sequence[str] | None = None,
 ) -> List[Dict[str, Any]]:
     """Atomically claim automations whose next_run_at <= now.
 
     Uses FOR UPDATE SKIP LOCKED so multiple server instances
     won't double-claim the same automation.
+
+    ``trigger_types`` are the clock-scheduled trigger types this deployment
+    fires; a row of any other type (a pack's event trigger, or one whose pack
+    is not running) is left alone. None keeps the legacy exclusion of price
+    triggers for callers that do not name the types.
 
     For each claimed row:
     - Sets next_run_at to NULL (will be recalculated externally)
@@ -588,6 +595,17 @@ async def claim_due_automations(
 
     Returns the claimed automation rows together with the new execution_id.
     """
+    if trigger_types is None:
+        type_clause = "trigger_type <> 'price'"
+        type_params: tuple[Any, ...] = ()
+    else:
+        kinds = tuple(trigger_types)
+        type_clause = (
+            f"trigger_type IN ({', '.join(['%s'] * len(kinds))})"
+            if kinds
+            else "FALSE"
+        )
+        type_params = kinds
     async with get_db_connection() as conn:
         # Need an explicit transaction (autocommit is ON by default)
         async with conn.transaction():
@@ -597,13 +615,13 @@ async def claim_due_automations(
                     SELECT {AUTOMATION_COLUMNS}
                     FROM automations
                     WHERE status = 'active'
-                      AND trigger_type <> 'price'
+                      AND {type_clause}
                       AND next_run_at IS NOT NULL
                       AND next_run_at <= %s
                     ORDER BY next_run_at ASC
                     LIMIT %s
                     FOR UPDATE SKIP LOCKED
-                """, (now, limit))
+                """, (*type_params, now, limit))
 
                 rows = await cur.fetchall()
                 if not rows:
