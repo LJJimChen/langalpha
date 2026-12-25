@@ -2,7 +2,10 @@
 
 from datetime import date
 
-from market_protocol.calendar_holidays import XSHG_EXTRA_HOLIDAYS
+from market_protocol.calendar_holidays import (
+    XSHG_EXTRA_HOLIDAYS,
+    parse_sse_closed_holidays,
+)
 from market_protocol.calendars import calendar_range, get_calendar, sessions_between
 
 
@@ -39,3 +42,26 @@ def test_2027_closures_skip_to_their_reopening_sessions():
     assert sessions_between("XSHG", date(2027, 10, 1), date(2027, 10, 8)) == (
         date(2027, 10, 8),
     )
+
+
+def test_parser_reads_ranges_single_days_and_skips_extra_weekends():
+    html = """
+    <strong>2028年休市安排</strong>
+    <table><tbody>
+      <tr><td>元旦：</td><td>1月1日（星期六）至1月3日（星期一）休市，
+        1月4日（星期二）起照常开市。</td></tr>
+      <tr><td>春节：</td><td>1月24日（星期一）至1月30日（星期日）休市，
+        1月31日（星期一）起照常开市。另外，1月22日（星期六）为周末休市。</td></tr>
+      <tr><td>端午节：</td><td>5月31日（星期三）休市，6月1日（星期四）起照常开市。</td></tr>
+    </tbody></table>
+    """
+    assert parse_sse_closed_holidays(html, 2028) == (
+        "2028-01-03",
+        "2028-01-24",
+        "2028-01-25",
+        "2028-01-26",
+        "2028-01-27",
+        "2028-01-28",
+        "2028-05-31",
+    )
+    assert parse_sse_closed_holidays(html, 2029) == ()

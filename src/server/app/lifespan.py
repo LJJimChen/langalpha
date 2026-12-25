@@ -497,6 +497,19 @@ async def _lifespan(
 
     install_path_lease()
 
+    # Load exchange holiday schedules a previous worker fetched; this must
+    # happen before prebuilding calendars so their sessions use the updates.
+    try:
+        from src.server.services.calendar_holidays import install_saved_calendar_holidays
+
+        installed_holidays = await install_saved_calendar_holidays()
+        if installed_holidays:
+            logger.info(
+                f"Saved market calendar holiday schedules loaded: {installed_holidays}"
+            )
+    except Exception as e:
+        logger.warning(f"Saved market calendar holiday load failed: {e}")
+
     # Pre-build market calendars so session lookups never build on a request path
     try:
         from market_protocol.calendars import prebuild_calendars
@@ -505,6 +518,20 @@ async def _lifespan(
         logger.info(f"Market calendars pre-built: {built}")
     except Exception as e:
         logger.warning(f"Market calendar pre-build failed: {e}")
+
+    # Correct future scheduled runs after any calendar data loaded above.
+    try:
+        from src.server.services.calendar_holidays import (
+            reconcile_future_scheduled_automations,
+        )
+
+        reconciled = await reconcile_future_scheduled_automations()
+        if reconciled:
+            logger.info(
+                f"Reconciled future scheduled automations after calendar load: {reconciled}"
+            )
+    except Exception as e:
+        logger.warning(f"Scheduled automation calendar reconciliation failed: {e}")
 
     # Start LocalRunExecutor cleanup task
     try:

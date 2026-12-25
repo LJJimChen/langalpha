@@ -18,12 +18,13 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta, timezone
 from functools import lru_cache
 from typing import NamedTuple, Protocol
 from zoneinfo import ZoneInfo
 
-from .calendar_holidays import XSHG_EXTRA_HOLIDAYS
+from . import calendar_holidays
 from .enums import MarketPhase
 from .symbology import ALWAYS_24_7, FUTURES_MIC, WEEKDAYS_24_5, _MICS
 
@@ -207,7 +208,7 @@ def _build_xcals(calendar_id: str):
             def precomputed_holidays(cls):
                 return pd.DatetimeIndex(
                     XSHGExchangeCalendar.precomputed_holidays()
-                ).union(pd.DatetimeIndex(XSHG_EXTRA_HOLIDAYS))
+                ).union(pd.DatetimeIndex(calendar_holidays.extra_holidays("XSHG")))
 
         return ShanghaiCalendar(
             start=_XCALS_START, end=ShanghaiCalendar.bound_max()
@@ -795,6 +796,27 @@ def get_calendar(calendar_id: str) -> MarketCalendar:
     if handrolled is not None:
         return handrolled
     return _xcals_calendar(calendar_id)
+
+
+def register_calendar_holidays(
+    calendar_id: str, holiday_dates: Iterable[str]
+) -> tuple[str, ...]:
+    """Add verified closure dates for a calendar and refresh its cached builds.
+
+    Returns every extra closure date now known for the calendar. Used when a
+    yearly sync fetches a schedule published after the package data cut.
+    """
+    if calendar_id not in _XCALS_IDS:
+        raise ValueError(f"Unknown calendar id: {calendar_id!r}")
+    if calendar_holidays.merge_extra_holidays(calendar_id, holiday_dates):
+        with _xcals_lock:
+            _xcals_built.pop(calendar_id, None)
+        _regular_hours.cache_clear()
+        _xcals_calendar.cache_clear()
+        calendar_range.cache_clear()
+        _session_bounds.cache_clear()
+        _day.cache_clear()
+    return calendar_holidays.extra_holidays(calendar_id)
 
 
 def default_calendar_ids() -> tuple[str, ...]:
