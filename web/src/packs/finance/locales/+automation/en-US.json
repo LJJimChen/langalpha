@@ -72,6 +72,7 @@
     "WEEKDAYS_24_5": "Weekdays (24/5)"
   },
   "tradingPeriod": "Period",
+  "tradingPeriodDay": "Every trading day",
   "tradingPeriodWeek": "Week",
   "tradingPeriodMonth": "Month",
   "tradingPeriodQuarter": "Quarter",
@@ -90,6 +91,7 @@
   "tradingDayFromEnd_ordinal_two": "{{count}}nd to last",
   "tradingDayFromEnd_ordinal_few": "{{count}}rd to last",
   "tradingDayFromEnd_ordinal_other": "{{count}}th to last",
+  "tradingEveryDay": "every trading day",
   "tradingEveryWeek": "of each week",
   "tradingEveryMonth": "of each month",
   "tradingEveryQuarter": "of each quarter",
@@ -100,7 +102,7 @@
   "tradingDayReadout": "{{phrase}} at {{time}} ({{zone}}) · {{calendar}}",
   "tradingDayFallback": "On a market trading day",
   "tradingCalendarInvalid": "Choose a market calendar.",
-  "tradingPeriodInvalid": "Choose a week, month, quarter or year.",
+  "tradingPeriodInvalid": "Choose a period.",
   "tradingDayNumberInvalid": "Enter a trading-day number within the period.",
   "tradingTimeInvalid": "Enter a 24-hour time like 09:30."
 }

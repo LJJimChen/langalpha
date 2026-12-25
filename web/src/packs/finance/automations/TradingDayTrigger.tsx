@@ -55,25 +55,29 @@ export function TradingDayFields({ form, patch }: { form: FormState; patch: Form
         onChange={(period) => patch('td_period', period)}
         className="w-36"
       />
-      <SegmentedControl
-        label={t('automation:tradingDirection')}
-        value={form.td_direction}
-        onChange={(direction) => patch('td_direction', direction)}
-        options={[
-          { value: 'start', label: t('automation:tradingFromStart') },
-          { value: 'end', label: t('automation:tradingFromEnd') },
-        ]}
-      />
-      <Input
-        type="number"
-        min={1}
-        max={limit}
-        step={1}
-        aria-label={t('automation:tradingDayNumber')}
-        value={form.td_count}
-        onChange={(e) => patch('td_count', e.target.value)}
-        className="w-20 font-mono tabular-nums"
-      />
+      {form.td_period !== 'day' && (
+        <>
+          <SegmentedControl
+            label={t('automation:tradingDirection')}
+            value={form.td_direction}
+            onChange={(direction) => patch('td_direction', direction)}
+            options={[
+              { value: 'start', label: t('automation:tradingFromStart') },
+              { value: 'end', label: t('automation:tradingFromEnd') },
+            ]}
+          />
+          <Input
+            type="number"
+            min={1}
+            max={limit}
+            step={1}
+            aria-label={t('automation:tradingDayNumber')}
+            value={form.td_count}
+            onChange={(e) => patch('td_count', e.target.value)}
+            className="w-20 font-mono tabular-nums"
+          />
+        </>
+      )}
       <TimeField
         value={time}
         onChange={(next) => patch('td_time', `${pad(next.hour)}:${pad(next.minute)}`)}

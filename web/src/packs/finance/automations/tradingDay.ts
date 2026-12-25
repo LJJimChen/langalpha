@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { TriggerKindEntry } from '@/packs/slots/automationTriggers';
 
-export type TradingDayPeriod = 'week' | 'month' | 'quarter' | 'year';
+export type TradingDayPeriod = 'day' | 'week' | 'month' | 'quarter' | 'year';
 export type TradingDayDirection = 'start' | 'end';
 
 /** The trading-day trigger as the server stores it (`TradingDayTriggerConfig`,
@@ -29,6 +29,7 @@ export const TRADING_PERIODS: ReadonlyArray<{
   labelKey: string;
   limit: number;
 }> = [
+  { value: 'day', labelKey: 'automation:tradingPeriodDay', limit: 1 },
   { value: 'week', labelKey: 'automation:tradingPeriodWeek', limit: 7 },
   { value: 'month', labelKey: 'automation:tradingPeriodMonth', limit: 31 },
   { value: 'quarter', labelKey: 'automation:tradingPeriodQuarter', limit: 92 },
@@ -62,6 +63,7 @@ export const TRADING_CALENDARS: ReadonlyArray<{ value: string; labelKey: string 
 export const TRADING_CALENDAR_IDS: ReadonlySet<string> = new Set(TRADING_CALENDARS.map((c) => c.value));
 
 export const TRADING_PERIOD_LIMITS: Readonly<Record<TradingDayPeriod, number>> = {
+  day: 1,
   week: 7,
   month: 31,
   quarter: 92,
@@ -69,6 +71,7 @@ export const TRADING_PERIOD_LIMITS: Readonly<Record<TradingDayPeriod, number>> =
 };
 
 const PERIOD_EACH_KEYS: Record<TradingDayPeriod, string> = {
+  day: 'automation:tradingEveryDay',
   week: 'automation:tradingEveryWeek',
   month: 'automation:tradingEveryMonth',
   quarter: 'automation:tradingEveryQuarter',
@@ -78,7 +81,7 @@ const PERIOD_EACH_KEYS: Record<TradingDayPeriod, string> = {
 export const TRADING_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function isTradingDayPeriod(v: unknown): v is TradingDayPeriod {
-  return v === 'week' || v === 'month' || v === 'quarter' || v === 'year';
+  return v === 'day' || v === 'week' || v === 'month' || v === 'quarter' || v === 'year';
 }
 
 export function isTradingDayTriggerConfig(v: unknown): v is TradingDayTriggerConfig {
@@ -114,6 +117,7 @@ function ordinalLabel(ordinal: number, t: TFunction): string {
 
 /** "Last trading day of each month", or the ordinal and period it names. */
 export function tradingDayPhrase(config: TradingDayTriggerConfig, t: TFunction): string {
+  if (config.period === 'day') return t('automation:tradingEveryDay');
   return t('automation:tradingDayOfPeriod', {
     day: ordinalLabel(config.ordinal, t),
     per: t(PERIOD_EACH_KEYS[config.period]),

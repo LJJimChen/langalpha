@@ -80,6 +80,25 @@ async def test_create_schedules_the_first_trading_day_run(mock_auto_db, frozen_n
 
 @pytest.mark.asyncio
 @patch(_AUTO_DB)
+async def test_create_every_trading_day_schedules_the_next_session(mock_auto_db, frozen_now):
+    config = {**CONFIG, "period": "day", "ordinal": 1, "time": "09:30"}
+    expected_run = datetime(2026, 12, 10, 14, 30, tzinfo=timezone.utc)
+    mock_auto_db.create_automation = AsyncMock(
+        return_value=_make_automation_row(
+            trigger_type="trading_day",
+            cron_expression=None,
+            trigger_config=config,
+            next_run_at=expected_run,
+        )
+    )
+
+    await create_automation(USER_ID, _create_data(trigger_config=config))
+
+    assert mock_auto_db.create_automation.call_args.kwargs["next_run_at"] == expected_run
+
+
+@pytest.mark.asyncio
+@patch(_AUTO_DB)
 async def test_create_refuses_invalid_trading_day_config(mock_auto_db, frozen_now):
     invalid = {**CONFIG, "ordinal": 0}
 

@@ -72,6 +72,7 @@
     "WEEKDAYS_24_5": "工作日（5×24）"
   },
   "tradingPeriod": "周期",
+  "tradingPeriodDay": "每个交易日",
   "tradingPeriodWeek": "周",
   "tradingPeriodMonth": "月",
   "tradingPeriodQuarter": "季度",
@@ -84,6 +85,7 @@
   "tradingLastDay": "最后一个",
   "tradingDayNth_ordinal_other": "第 {{count}} 个",
   "tradingDayFromEnd_ordinal_other": "倒数第 {{count}} 个",
+  "tradingEveryDay": "每个交易日",
   "tradingEveryWeek": "周",
   "tradingEveryMonth": "月",
   "tradingEveryQuarter": "季度",
@@ -94,7 +96,7 @@
   "tradingDayReadout": "{{phrase}} {{time}}（{{zone}}）· {{calendar}}",
   "tradingDayFallback": "按市场交易日运行",
   "tradingCalendarInvalid": "请选择市场日历。",
-  "tradingPeriodInvalid": "请选择周、月、季度或年。",
+  "tradingPeriodInvalid": "请选择周期。",
   "tradingDayNumberInvalid": "请输入该周期内的交易日序号。",
   "tradingTimeInvalid": "请输入 24 小时时间，例如 09:30。"
 }

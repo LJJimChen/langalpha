@@ -1,8 +1,8 @@
-"""Trading-day schedules: the first, last or nth session of a period.
+"""Trading-day schedules: every session, or the first, last or nth of a period.
 
-An automation can run on a chosen market calendar at a wall time on the
-selected trading day, e.g. the last US trading day of each month at 16:00
-New York time.
+An automation can run on a chosen market calendar at a wall time on every
+trading day, or on the selected trading day of each week, month, quarter or
+year, e.g. the last US trading day of each month at 16:00 New York time.
 """
 
 from __future__ import annotations
@@ -16,10 +16,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from market_protocol.calendars import default_calendar_ids, get_calendar, sessions_between
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-Period = Literal["week", "month", "quarter", "year"]
+Period = Literal["day", "week", "month", "quarter", "year"]
 
-_ORDINAL_LIMITS = {"week": 7, "month": 31, "quarter": 92, "year": 366}
-_PERIOD_SEARCH_LIMIT = {"week": 8, "month": 12, "quarter": 8, "year": 5}
+_ORDINAL_LIMITS = {"day": 1, "week": 7, "month": 31, "quarter": 92, "year": 366}
+_PERIOD_SEARCH_LIMIT = {"day": 31, "week": 8, "month": 12, "quarter": 8, "year": 5}
 _TIME = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 
 
@@ -29,12 +29,14 @@ class TradingDayTriggerConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     calendar: str = Field(..., description="Market calendar id, e.g. 'XNYS' or 'XSHG'")
-    period: Period = Field(..., description="'week', 'month', 'quarter' or 'year'")
+    period: Period = Field(
+        ..., description="'day' (every trading day), 'week', 'month', 'quarter' or 'year'"
+    )
     ordinal: int = Field(
         ...,
         description=(
             "Trading day within the period: positive counts from the start, "
-            "negative from the end (-1 is the last trading day)"
+            "negative from the end (-1 is the last trading day); use 1 for a day trigger"
         ),
     )
     time: str = Field(..., description="Wall time on the automation's clock, HH:MM (24-hour)")
@@ -75,6 +77,8 @@ class TradingDayTriggerConfig(BaseModel):
 
 
 def _period_bounds(period: Period, day: date) -> tuple[date, date]:
+    if period == "day":
+        return day, day
     if period == "week":
         first = day - timedelta(days=day.weekday())
         return first, first + timedelta(days=6)
@@ -91,6 +95,8 @@ def _period_bounds(period: Period, day: date) -> tuple[date, date]:
 
 
 def _next_period(period: Period, first: date) -> date:
+    if period == "day":
+        return first + timedelta(days=1)
     if period == "week":
         return first + timedelta(days=7)
     months = {"month": 1, "quarter": 3, "year": 12}[period]
@@ -183,10 +189,12 @@ Set `trigger_type` to `trading_day` and put the schedule in `trigger_config`:
 - `calendar`: a market calendar id: `XNYS`, `XHKG`, `XSHG`, `XLON`, `XTKS`,
   `XTSE`, `XASX`, `XPAR`, `XETR`, `XAMS`, `XMIL`, `XMAD`, `XSWX`, `XKRX`,
   `XTAI`, `XSES`, `XBOM`, `GLBX`, `ALWAYS_24_7` or `WEEKDAYS_24_5`.
-- `period`: `week`, `month`, `quarter` or `year`.
-- `ordinal`: which trading day of the period. Positive counts from the start
-  (`1` is the first trading day, at most 7/31/92/366 for week/month/quarter/year);
-  negative counts from the end (`-1` is the last trading day). It cannot be 0.
+- `period`: `day` (every trading day on the calendar), `week`, `month`,
+  `quarter` or `year`.
+- `ordinal`: which trading day of the period. Use `1` for `day`; for a longer
+  period, positive counts from the start (`1` is the first trading day, at most
+  7/31/92/366 for week/month/quarter/year) and negative counts from the end
+  (`-1` is the last trading day). It cannot be 0.
 - `time`: wall time on the automation's `timezone`, `HH:MM` (24-hour),
   e.g. `09:30` or `16:00`. The market calendar chooses the trading day; the
   wall time is read on the automation's zone, which may differ from the

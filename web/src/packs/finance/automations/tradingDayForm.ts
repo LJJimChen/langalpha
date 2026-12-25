@@ -46,8 +46,8 @@ function readTradingDayFields(automation: Automation): TradingDayFormFields {
   return {
     td_calendar: calendar,
     td_period: period,
-    td_direction: ordinal < 0 ? 'end' : 'start',
-    td_count: String(Math.abs(ordinal)),
+    td_direction: period === 'day' || ordinal > 0 ? 'start' : 'end',
+    td_count: period === 'day' ? '1' : String(Math.abs(ordinal)),
     td_time: time,
   };
 }
@@ -68,7 +68,7 @@ function validateTradingDay(form: FormState): FormProblem | null {
     return { messageKey: 'automation:tradingPeriodInvalid', section: 'when' };
   }
   const count = wholeCount(form.td_count);
-  if (count === null || count > TRADING_PERIOD_LIMITS[form.td_period]) {
+  if (form.td_period !== 'day' && (count === null || count > TRADING_PERIOD_LIMITS[form.td_period])) {
     return { messageKey: 'automation:tradingDayNumberInvalid', section: 'when' };
   }
   if (!TRADING_TIME_PATTERN.test(form.td_time)) {
@@ -85,7 +85,7 @@ export function formToTradingDayConfig(form: FormState): TradingDayTriggerConfig
   return {
     calendar: form.td_calendar,
     period,
-    ordinal: form.td_direction === 'end' ? -count : count,
+    ordinal: period === 'day' ? 1 : form.td_direction === 'end' ? -count : count,
     time: TRADING_TIME_PATTERN.test(form.td_time) ? form.td_time : '09:00',
   };
 }

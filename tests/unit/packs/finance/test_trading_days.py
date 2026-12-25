@@ -142,6 +142,28 @@ def test_other_market_calendar_selects_its_own_session_date():
     )
 
 
+def test_every_trading_day_runs_on_the_same_session_before_its_wall_time():
+    assert (
+        _run(
+            {"calendar": "XNYS", "period": "day", "ordinal": 1, "time": "09:30"},
+            "2026-12-24T12:00:00+00:00",
+        )
+        == "2026-12-24T14:30:00+00:00"
+    )
+
+
+def test_every_trading_day_skips_closed_days_after_the_wall_time():
+    # Thursday Dec 24 2026 after the close: Friday is Christmas, then the
+    # weekend, so the next session is Monday Dec 28 at 09:30 New York.
+    assert (
+        _run(
+            {"calendar": "XNYS", "period": "day", "ordinal": 1, "time": "09:30"},
+            "2026-12-24T22:00:00+00:00",
+        )
+        == "2026-12-28T14:30:00+00:00"
+    )
+
+
 def test_no_matching_ordinal_raises_a_clear_error():
     with pytest.raises(ValueError, match="no trading day matched ordinal 7"):
         _run(
@@ -164,7 +186,8 @@ def test_unknown_timezone_is_refused():
     [
         {"calendar": "XNYS", "period": "month", "ordinal": 1, "time": "09:00", "extra": 1},
         {"calendar": "NOPE", "period": "month", "ordinal": 1, "time": "09:00"},
-        {"calendar": "XNYS", "period": "day", "ordinal": 1, "time": "09:00"},
+        {"calendar": "XNYS", "period": "hour", "ordinal": 1, "time": "09:00"},
+        {"calendar": "XNYS", "period": "day", "ordinal": 2, "time": "09:30"},
         {"calendar": "XNYS", "period": "month", "ordinal": 0, "time": "09:00"},
         {"calendar": "XNYS", "period": "week", "ordinal": 8, "time": "09:00"},
         {"calendar": "XNYS", "period": "month", "ordinal": -32, "time": "09:00"},
@@ -183,6 +206,7 @@ def test_invalid_configs_are_refused(config):
 
 def test_config_accepts_bounds_and_negative_ordinals():
     expected = {
+        ("day", 1),
         ("week", 7),
         ("month", -31),
         ("quarter", 92),
