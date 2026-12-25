@@ -23,6 +23,7 @@ from functools import lru_cache
 from typing import NamedTuple, Protocol
 from zoneinfo import ZoneInfo
 
+from .calendar_holidays import XSHG_EXTRA_HOLIDAYS
 from .enums import MarketPhase
 from .symbology import ALWAYS_24_7, FUTURES_MIC, WEEKDAYS_24_5, _MICS
 
@@ -194,6 +195,23 @@ def _xcals(calendar_id: str):
 
 def _build_xcals(calendar_id: str):
     import exchange_calendars as xcals
+
+    if calendar_id == "XSHG":
+        import pandas as pd
+        from exchange_calendars.exchange_calendar_xshg import XSHGExchangeCalendar
+
+        class ShanghaiCalendar(XSHGExchangeCalendar):
+            """SSE calendar with holidays announced after the package's data cut."""
+
+            @classmethod
+            def precomputed_holidays(cls):
+                return pd.DatetimeIndex(
+                    XSHGExchangeCalendar.precomputed_holidays()
+                ).union(pd.DatetimeIndex(XSHG_EXTRA_HOLIDAYS))
+
+        return ShanghaiCalendar(
+            start=_XCALS_START, end=ShanghaiCalendar.bound_max()
+        )
 
     if calendar_id != FUTURES_MIC:
         return xcals.get_calendar(calendar_id, start=_XCALS_START)
