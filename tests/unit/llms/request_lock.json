@@ -76,7 +76,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -216,7 +217,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -306,7 +308,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -456,7 +459,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -596,7 +600,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -686,7 +691,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -836,7 +842,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -976,7 +983,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -1066,7 +1074,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -1216,7 +1225,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -1356,7 +1366,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -1446,7 +1457,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -1596,7 +1608,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -1731,7 +1744,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -1876,7 +1890,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -2021,7 +2036,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -2166,7 +2182,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -2311,7 +2328,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -2450,7 +2468,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -2589,7 +2608,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -2728,7 +2748,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -2867,7 +2888,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -3007,7 +3029,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -3151,7 +3174,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -3291,7 +3315,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -3435,7 +3460,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -3575,7 +3601,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -3719,7 +3746,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -3859,7 +3887,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -4003,7 +4032,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -4144,7 +4174,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -4285,7 +4316,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -4426,7 +4458,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -4567,7 +4600,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -4706,7 +4740,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -4845,7 +4880,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -4977,7 +5013,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -5114,7 +5151,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -5246,7 +5284,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -5383,7 +5422,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -5515,7 +5555,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -5647,7 +5688,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -5784,7 +5826,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -5921,7 +5964,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -6058,7 +6102,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -6195,7 +6240,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
@@ -6332,7 +6378,8 @@
     "message_agent",
     "reply_to_comment",
     "schedule_wakeup",
-    "screen_stocks"
+    "screen_stocks",
+    "sync_market_calendars"
    ]
   },
   "metadata": {
