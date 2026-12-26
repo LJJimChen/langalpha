@@ -29,6 +29,7 @@ from .pricing_utils import get_list_rates
 from .provider_compaction import native_compaction_kind
 from .reasoning import PERSISTENT, PERSISTENT_MODES, apply_reasoning_effort
 from .reasoning_lineage import ROUTE_ENDPOINT_SEP
+from .reasoning_passthrough import hooks_for
 from .task_costs import task_cost, task_cost_baseline, task_cost_estimate
 
 load_dotenv()
@@ -1028,9 +1029,14 @@ class LLM:
                 raise MissingProviderKeyError(f"{self.env_key} environment variable is not set")
         return "EMPTY"
 
-    def _hold_params_to_egress(self, params: dict, family: str) -> None:
+    def _hold_params_to_egress(self, params: dict, family: str, *, event_hooks: tuple[list, list] | None = None) -> None:
         """Send every request of the client ``params`` builds through the egress
-        transport. Applied last, so nothing in ``parameters`` can swap it out."""
+        transport. Applied last, so nothing in ``parameters`` can swap it out.
+
+        ``event_hooks`` are request hooks the caller needs on the wire (see
+        ``reasoning_passthrough``); they ride the clients built here, since a
+        client built without them cannot gain one afterwards.
+        """
         if self.egress_transport is None:
             return
         _drop_connection_params(params, self.model)
@@ -1042,11 +1048,26 @@ class LLM:
             # Explicitly, or the field falls back to OPENAI_PROXY or
             # ANTHROPIC_PROXY, which LangChain refuses beside a client of ours.
             params[f"{family}_proxy"] = None
+            sync_hooks, async_hooks = event_hooks or ([], [])
+            sync_hook_kwargs = (
+                {"event_hooks": {"request": sync_hooks}}
+                if family == "openai" and sync_hooks
+                else {}
+            )
+            async_hook_kwargs = (
+                {"event_hooks": {"request": async_hooks}}
+                if family == "openai" and async_hooks
+                else {}
+            )
             params["http_client"] = sdk.DefaultHttpxClient(
-                transport=transport, follow_redirects=False
+                transport=transport,
+                follow_redirects=False,
+                **sync_hook_kwargs,
             )
             params["http_async_client"] = sdk.DefaultAsyncHttpxClient(
-                transport=transport, follow_redirects=False
+                transport=transport,
+                follow_redirects=False,
+                **async_hook_kwargs,
             )
         elif family == "gemini":
             # One mapping serves both of google-genai's clients, and a transport
@@ -1119,7 +1140,20 @@ class LLM:
             existing_mk = params.get("model_kwargs") or {}
             params["model_kwargs"] = {**existing_mk, "prompt_cache_key": cache_key}
 
-        self._hold_params_to_egress(params, "openai")
+        hooks = hooks_for(self.model)
+        self._hold_params_to_egress(params, "openai", event_hooks=hooks)
+        # Without egress the hooks still need a client to ride: the SDK's own
+        # default would drop them. A client ``parameters`` already named keeps
+        # its own transport and gets none, rather than have it replaced.
+        if hooks[0] and "http_client" not in params:
+            import openai
+
+            params["http_client"] = openai.DefaultHttpxClient(
+                event_hooks={"request": hooks[0]}
+            )
+            params["http_async_client"] = openai.DefaultAsyncHttpxClient(
+                event_hooks={"request": hooks[1]}
+            )
         return params
 
     def _get_openai_llm(self, cache_key: str | None = None):

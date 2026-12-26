@@ -83,6 +83,14 @@ _CONTENT_BLOCKED_CODES = frozenset({
     "content_filter",  # Moonshot
     "data_inspection_failed",  # DashScope
 })
+# Xiaomi MiMo: 400 with only this sentence, and its moderation rejects the
+# whole request, so the same call sent again is refused the same way.
+_CONTENT_BLOCKED_PHRASES = ("considered high risk",)
+
+#: A gateway may hand back the provider's refusal as the answer itself — an
+#: HTTP 200 whose content is the sentence — so only a short text can be it; a
+#: longer one is an answer quoting it.
+_REFUSAL_ANSWER_MAX_CHARS = 500
 _OVERLOADED_CODES = frozenset({"overloaded_error", "engine_overloaded_error", "server_overloaded"})
 _RATE_LIMIT_CODES = frozenset({"rate_limit_error", "rate_limit_exceeded", "rate_limit_reached_error"})
 # Gemini words every quota refusal so, a per-minute limit that clears in
@@ -111,6 +119,20 @@ def is_terminal_refusal(exc: BaseException) -> bool:
     return refusal is not None and refusal.reason in TERMINAL_REASONS
 
 
+def is_refusal_answer(text: str) -> bool:
+    """Whether ``text`` is only the provider's own refusal sentence.
+
+    A gateway may return an upstream moderation rejection as a normal
+    completion (HTTP 200, ``finish_reason: stop``) whose content is the
+    sentence itself, so no exception is ever raised for ``read_refusal`` to
+    read. The caller raises the sentence instead, which ``read_refusal``
+    classifies from its words."""
+    if not text or len(text) > _REFUSAL_ANSWER_MAX_CHARS:
+        return False
+    lowered = text.lower()
+    return any(phrase in lowered for phrase in _CONTENT_BLOCKED_PHRASES)
+
+
 def read_refusal(exc: BaseException) -> ProviderRefusal | None:
     """The reason the provider gave for refusing the call ``exc`` reports."""
     if is_context_overflow(exc):
@@ -131,7 +153,7 @@ def read_refusal(exc: BaseException) -> ProviderRefusal | None:
             return ProviderRefusal("plan_excludes")
         if codes & _OUT_OF_CREDIT_CODES or any(p in text for p in _OUT_OF_CREDIT_PHRASES):
             return ProviderRefusal("out_of_credit")
-        if codes & _CONTENT_BLOCKED_CODES:
+        if codes & _CONTENT_BLOCKED_CODES or any(p in text for p in _CONTENT_BLOCKED_PHRASES):
             return ProviderRefusal("content_blocked")
         if codes & _INVALID_KEY_CODES:
             return ProviderRefusal("invalid_key")

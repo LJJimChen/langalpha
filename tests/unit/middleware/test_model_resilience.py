@@ -239,6 +239,62 @@ class TestRetryBehavior:
         assert CATALOG_MODEL_KEY not in unknown.result[0].response_metadata
 
 
+class TestRefusalAnswer:
+    """A gateway returns the provider's moderation refusal as the answer
+    itself (200, ``finish_reason: stop``): no SDK exception, so the sentence
+    in the content is what has to reach the fallback."""
+
+    _SENTENCE = "The request was rejected because it was considered high risk"
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_sentence_as_the_answer_goes_straight_to_the_fallback(self, events):
+        client = _FakeModel("primary-model")
+        fallback_client = _FakeModel("fallback-a")
+        mw = _make_middleware(client, fallbacks=[("fallback-a", fallback_client)])
+        calls = []
+
+        async def handler(req):
+            calls.append(req.model)
+            if req.model is client:
+                return ModelResponse(result=[AIMessage(self._SENTENCE)])
+            return "ok-from-fallback"
+
+        result = await mw.awrap_model_call(_FakeRequest(client), handler)
+        assert result == "ok-from-fallback"
+        # One attempt only: content_blocked is terminal, so no retry and no
+        # reasoning strip — the candidate is dropped for the fallback.
+        assert calls == [client, fallback_client]
+        fallbacks = _fallback_props(events)
+        assert len(fallbacks) == 1
+        assert fallbacks[0]["from_model"] == "primary-model"
+        assert fallbacks[0]["to_model"] == "fallback-a"
+        assert fallbacks[0]["attempts_on_from"] == 1
+
+    @pytest.mark.asyncio
+    async def test_an_answer_quoting_the_sentence_is_kept(self, events):
+        client = _FakeModel("primary-model")
+        mw = _make_middleware(client)
+
+        async def handler(req):
+            quoted = f"{self._SENTENCE} — that is what the gateway returned, and here is what it means for this thread. "
+            return ModelResponse(result=[AIMessage(quoted * 5)])
+
+        result = await mw.awrap_model_call(_FakeRequest(client), handler)
+        assert result.result[0].content.startswith(self._SENTENCE)
+        assert events == []
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_sentence_with_no_fallback_raises_it(self, events):
+        client = _FakeModel("primary-model")
+        mw = _make_middleware(client)
+
+        async def handler(req):
+            return ModelResponse(result=[AIMessage(self._SENTENCE)])
+
+        with pytest.raises(Exception, match="high risk"):
+            await mw.awrap_model_call(_FakeRequest(client), handler)
+
+
 class TestProgrammingErrors:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(

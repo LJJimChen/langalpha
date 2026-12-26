@@ -10,7 +10,7 @@ import openai
 import pytest
 
 from src.llms.claude_code import ClaudeTurnFailed
-from src.llms.provider_errors import is_terminal_refusal, read_refusal
+from src.llms.provider_errors import is_refusal_answer, is_terminal_refusal, read_refusal
 
 _REQUEST = httpx2.Request("POST", "https://provider.example/v1/responses")
 RESET = 1793116811
@@ -137,6 +137,8 @@ def test_a_claude_429_with_usage_credits_paying_is_only_a_rate_limit():
     ("429 Too Many Requests. You exceeded your current quota. Quota exceeded for metric: generate_requests_per_model_per_day", "quota_exceeded"),
     ("429 Too Many Requests. You exceeded your current quota. Quota exceeded for metric: generate_content_requests_per_minute, limit: 15", "rate_limited"),
     ("Error code: 451 - {'error': {'message': 'The content you provided or machine outputted is blocked.', 'type': 'censorship_blocked'}}", "content_blocked"),
+    ("Error code: 400 - {'error': {'message': 'The request was rejected because it was considered high risk', 'type': 'invalid_request_error'}}", "content_blocked"),
+    ("The request was rejected because it was considered high risk", "content_blocked"),
     # xAI on a Grok sign-in: its spent weekly pool, a spent team, no plan.
     ("Error code: 403 - {'code': 'The caller does not have permission', 'error': 'You have either run out of available resources or do not have an active Grok subscription.'}", "plan_limit"),
     ("Error code: 402 - {'code': 'x', 'error': 'You have run out of credits or need a Grok subscription. (type=personal-team-blocked:spending-limit)'}", "out_of_credit"),
@@ -217,6 +219,15 @@ def test_a_body_printed_as_json_is_read_as_json():
 ])
 def test_an_error_the_provider_named_no_reason_for_is_none(text):
     assert read_refusal(RuntimeError(text)) is None
+
+
+def test_a_refusal_sentence_returned_as_the_answer_is_read_as_one():
+    """A gateway may answer200 with the refusal as the content itself."""
+    sentence = "The request was rejected because it was considered high risk"
+    assert is_refusal_answer(sentence) is True
+    assert is_refusal_answer(f"  {sentence}\n") is True
+    assert is_refusal_answer("") is False
+    assert is_refusal_answer("The request was rejected because it was considered high risk " + "and here is an analysis of why that happens in depth. " * 40) is False
 
 
 def test_a_used_up_plan_is_not_retried_and_a_burst_limit_is():

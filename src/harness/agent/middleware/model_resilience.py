@@ -58,7 +58,7 @@ from src.llms.error_classification import (
     is_stalled_stream,
     refuses_input,
 )
-from src.llms.provider_errors import is_terminal_refusal
+from src.llms.provider_errors import is_refusal_answer, is_terminal_refusal
 from src.llms.input_transformations import (
     BY_DESIGN_DROPS,
     INPUT_TRANSFORMATIONS,
@@ -194,6 +194,40 @@ def _refuse_unfinished(response: Any) -> None:
     result = getattr(getattr(response, "model_response", response), "result", None)
     if any(is_unfinished_reply(message) for message in result or ()):
         raise UnfinishedReplyError("the stream ended before the response completed")
+
+
+def _refuse_flagged(response: Any) -> None:
+    """Raise for an answer that is only the provider's own refusal sentence.
+
+    A gateway may hand back an upstream moderation rejection as a normal
+    completion — HTTP 200, ``finish_reason: stop`` — whose content is the
+    sentence itself, so no SDK exception is raised for ``read_refusal`` to
+    see. The sentence is raised instead, which reads as ``content_blocked``:
+    terminal, so the candidate is dropped for the fallback rather than
+    retried or stripped."""
+    result = getattr(getattr(response, "model_response", response), "result", None)
+    for message in result or ():
+        text = _answer_text(message)
+        if is_refusal_answer(text):
+            raise RuntimeError(text.strip())
+
+
+def _answer_text(message: Any) -> str:
+    """The plain text of an answer's message, empty when it carries none."""
+    content = getattr(message, "content", None)
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and isinstance(block.get("text"), str):
+                parts.append(block["text"])
+            elif isinstance(getattr(block, "text", None), str):
+                parts.append(block.text)
+        return "".join(parts)
+    return ""
 
 
 def _summarize_error(exc: BaseException) -> str:
@@ -730,12 +764,19 @@ class ModelResilienceMiddleware(AgentMiddleware):
                     with _answering(index, request.model):
                         response = handler(req)
                     _refuse_unfinished(response)
+                    _refuse_flagged(response)
                     return self._answered(response, name, client, request, stripped)
                 except Exception as exc:
                     status, recovery = self._decide(
                         exc, attempts, req, escalated=escalated
                     )
                     if recovery is None:
+                        logger.warning(  # TEMP(attempt-debug): remove after capture
+                            "[ModelResilience] candidate failed",
+                            candidate=name,
+                            error_type=type(exc).__name__,
+                            error=(str(exc) or repr(exc))[:600],
+                        )
                         records.append(_AttemptRecord(name, exc, status, attempts))
                         if self._hands_up(exc):
                             overflow = exc
@@ -789,12 +830,19 @@ class ModelResilienceMiddleware(AgentMiddleware):
                     with _answering(index, request.model):
                         response = await handler(req)
                     _refuse_unfinished(response)
+                    _refuse_flagged(response)
                     return self._answered(response, name, client, request, stripped)
                 except Exception as exc:
                     status, recovery = self._decide(
                         exc, attempts, req, escalated=escalated
                     )
                     if recovery is None:
+                        logger.warning(  # TEMP(attempt-debug): remove after capture
+                            "[ModelResilience] candidate failed",
+                            candidate=name,
+                            error_type=type(exc).__name__,
+                            error=(str(exc) or repr(exc))[:600],
+                        )
                         records.append(_AttemptRecord(name, exc, status, attempts))
                         if self._hands_up(exc):
                             overflow = exc
