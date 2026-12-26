@@ -144,7 +144,7 @@ class BaostockDataSource:
         self,
         user_id: str | None = None,
     ) -> dict[str, Any]:
-        from src.utils.market_hours import current_market_phase
+        from src.packs.finance.market_hours import current_market_phase
 
         phase = current_market_phase()
         return {
