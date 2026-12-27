@@ -1,0 +1,12 @@
+/* The phone's chat home carries the sidebar's Bots section at the top of the
+   gallery (WorkspaceGallery): same rows, on the page's own ground, without
+   the panel's sticky header or its edge padding. */
+.gallery-bots {
+  --nav-panel-surface: var(--color-bg-page);
+  margin: 0 0 1.25rem;
+}
+
+.gallery-bots .sidebar-section-header {
+  position: static;
+  padding: 0 2px 6px;
+}

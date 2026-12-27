@@ -17,6 +17,24 @@ import { queryKeys } from '@/lib/queryKeys';
 import { renderWithProviders } from '@/test/utils';
 import type { Computer, Workspace } from '@/types/api';
 
+// The gallery lists the bots on a phone only while the bots feature is on;
+// this suite pins where they sit and when they are left out.
+const mobile = vi.hoisted(() => ({ value: false }));
+const botsOn = vi.hoisted(() => ({ value: false }));
+vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => mobile.value }));
+vi.mock('@/hooks/useFeatures', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/useFeatures')>();
+  return {
+    ...actual,
+    useFeatureEnabled: (key: string) => (key === 'bots' ? botsOn.value : false),
+  };
+});
+vi.mock('../bots/BotsSection', () => ({
+  BotsSection: ({ currentThreadId }: { currentThreadId: string | null }) => (
+    <div data-testid="bots-section-stub" data-current-thread={String(currentThreadId)} />
+  ),
+}));
+
 const COMPUTER_ID = '5319ad0e-7835-4ca6-9541-b7c2961a7bf6';
 const MAC_ID = 'mac-0001';
 
@@ -179,6 +197,8 @@ function onTwoMachines(primary: Partial<Computer> = {}, mac: Partial<Computer> =
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  mobile.value = false;
+  botsOn.value = false;
   mockGetComputers.mockResolvedValue(computerList('running'));
   mockUseAllWorkspaces.mockImplementation(() => listed([HOME, ...WORKSPACES]));
 });
@@ -917,5 +937,34 @@ describe('WorkspaceGallery, a user with only Home', () => {
     // The computer stays reachable; there is just nothing to search.
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create Workspace' })).toBeInTheDocument();
+  });
+});
+
+describe('WorkspaceGallery, the phone\'s Bots section', () => {
+  it('leads the phone gallery with the bots while the feature is on', async () => {
+    mobile.value = true;
+    botsOn.value = true;
+    renderWithProviders(<WorkspaceGallery onWorkspaceSelect={vi.fn()} />);
+
+    const bots = await screen.findByTestId('bots-section-stub');
+    const chief = screen.getByTestId('chief-of-staff');
+    expect(bots).toHaveAttribute('data-current-thread', 'null');
+    expect(bots.compareDocumentPosition(chief) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('leaves it out on the desktop, where the sidebar lists the bots', async () => {
+    botsOn.value = true;
+    renderWithProviders(<WorkspaceGallery onWorkspaceSelect={vi.fn()} />);
+
+    await cards();
+    expect(screen.queryByTestId('bots-section-stub')).not.toBeInTheDocument();
+  });
+
+  it('leaves it out on a phone with the bots feature off', async () => {
+    mobile.value = true;
+    renderWithProviders(<WorkspaceGallery onWorkspaceSelect={vi.fn()} />);
+
+    await cards();
+    expect(screen.queryByTestId('bots-section-stub')).not.toBeInTheDocument();
   });
 });

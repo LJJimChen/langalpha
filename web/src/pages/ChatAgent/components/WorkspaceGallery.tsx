@@ -50,6 +50,11 @@ import type { WorkspaceRecord } from './workspaceGallery/types';
 import './workspaceGallery/WorkspaceCard.css';
 import { PaletteSearchButton } from '@/components/nav/PaletteSearchButton';
 import { SidebarReveal } from '@/components/Sidebar/SidebarReveal';
+import { useIsMobile } from '@/hooks/useIsMobile';
+import { BOTS_FEATURE } from '@/hooks/useBots';
+import { useFeatureEnabled } from '@/hooks/useFeatures';
+import { BotsSection } from './bots/BotsSection';
+import './workspaceGallery/GalleryBots.css';
 
 /** Placeholder cards while the list is read, before this device has seen it:
  *  two rows at a laptop's width. After that, as many as it last held. */
@@ -72,6 +77,8 @@ function WorkspaceGallery({ onWorkspaceSelect, prefetchThreads }: WorkspaceGalle
   const { t } = useTranslation();
   usePageTabTitle(t('workspace.workspaces'));
   const label = useWorkspaceLabel();
+  const isMobile = useIsMobile();
+  const botsOn = useFeatureEnabled(BOTS_FEATURE);
   const queryClient = useQueryClient();
   const now = useNow();
   const [creating, setCreating] = useState<'personal' | 'shared' | null>(null);
@@ -440,6 +447,14 @@ function WorkspaceGallery({ onWorkspaceSelect, prefetchThreads }: WorkspaceGalle
           data-testid="workspace-grid"
         >
           <div className={GALLERY_COLUMN}>
+            {/* The phone has no sidebar to list the bots in: the gallery is
+                its chat home, so the bot rows lead it here as they do the
+                sidebar. The drawer inside a thread still lists them too. */}
+            {isMobile && botsOn && (
+              <div className="gallery-bots">
+                <BotsSection currentThreadId={null} />
+              </div>
+            )}
             {showChief && (
               <ChiefOfStaffCard
                 workspace={homeRow}
