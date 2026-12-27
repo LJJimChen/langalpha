@@ -447,14 +447,6 @@ function WorkspaceGallery({ onWorkspaceSelect, prefetchThreads }: WorkspaceGalle
           data-testid="workspace-grid"
         >
           <div className={GALLERY_COLUMN}>
-            {/* The phone has no sidebar to list the bots in: the gallery is
-                its chat home, so the bot rows lead it here as they do the
-                sidebar. The drawer inside a thread still lists them too. */}
-            {isMobile && botsOn && (
-              <div className="gallery-bots">
-                <BotsSection currentThreadId={null} />
-              </div>
-            )}
             {showChief && (
               <ChiefOfStaffCard
                 workspace={homeRow}
@@ -469,6 +461,15 @@ function WorkspaceGallery({ onWorkspaceSelect, prefetchThreads }: WorkspaceGalle
             {/* Under the Chief of Staff the workspaces take a labeled section of
                 their own; alone, under a search, they need no label. */}
             <div className={showChief ? 'mt-6 md:mt-7' : undefined}>
+              {/* The phone has no sidebar to list the bots in: the gallery is
+                  its chat home, so the bot rows sit directly above its
+                  workspace list, as they do above the sidebar's tree. The
+                  drawer inside a thread still lists them too. */}
+              {isMobile && botsOn && (
+                <div className="gallery-bots">
+                  <BotsSection currentThreadId={null} />
+                </div>
+              )}
               {showChief && (
                 <Kicker className="mb-2.5">
                   {hasUserWorkspaces ? `${t('workspace.workspaces')} · ${visibleWorkspaces.length}` : t('workspace.workspaces')}

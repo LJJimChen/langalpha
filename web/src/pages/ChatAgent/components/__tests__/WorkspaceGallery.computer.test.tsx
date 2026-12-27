@@ -948,8 +948,11 @@ describe('WorkspaceGallery, the phone\'s Bots section', () => {
 
     const bots = await screen.findByTestId('bots-section-stub');
     const chief = screen.getByTestId('chief-of-staff');
+    const [firstCard] = await cards();
     expect(bots).toHaveAttribute('data-current-thread', 'null');
-    expect(bots.compareDocumentPosition(chief) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Under the Chief of Staff card and directly above the workspace list.
+    expect(chief.compareDocumentPosition(bots) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bots.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('leaves it out on the desktop, where the sidebar lists the bots', async () => {
