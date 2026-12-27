@@ -4,6 +4,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
+from src.config.settings import get_config
 from src.packs.finance.database import market_insight as market_insight_db
 from src.server.dependencies.usage_limits import enforce_credit_limit
 from src.server.models.market_insight import (
@@ -29,7 +30,10 @@ router = APIRouter(prefix="/api/v1", tags=["Insights"])
 @router.get("/insights/today", response_model=MarketInsightListResponse)
 @handle_api_exceptions("get today's insights", logger)
 async def get_todays_insights(user_id: DataReadUserId):
-    rows = await market_insight_db.get_todays_market_insights(user_id=user_id)
+    tz_name = (get_config("market_insight") or {}).get("timezone") or "Asia/Shanghai"
+    rows = await market_insight_db.get_todays_market_insights(
+        user_id=user_id, timezone_name=tz_name
+    )
     return {"insights": rows, "count": len(rows)}
 
 

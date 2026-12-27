@@ -2,6 +2,8 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from harness.config import AgentConfig, LLMConfig
 from harness.config.core import (
     DaytonaConfig,
@@ -81,3 +83,50 @@ def test_no_background_model_runs_the_main_one():
         assert background_client(_config(background=None)) is built
 
     create.assert_called_once_with("main-model", cache_key="thread-1")
+
+
+@pytest.mark.asyncio
+async def test_web_search_is_refused_past_the_brief_budget():
+    from langchain.agents.middleware.types import ToolCallRequest
+    from langchain_core.messages import ToolMessage
+
+    from src.packs.finance.insight_graph import (
+        INSIGHT_SEARCH_BUDGET,
+        SearchBudgetMiddleware,
+    )
+
+    from typing import Any, cast
+
+    def request(name: str, state: dict) -> ToolCallRequest:
+        return ToolCallRequest(
+            tool_call={"id": "call-1", "name": name, "args": {}},
+            tool=None,
+            state=state,
+            runtime=cast(Any, None),
+        )
+
+    mw = SearchBudgetMiddleware()
+    history = [
+        ToolMessage(content="results", tool_call_id=f"c{i}", name="WebSearch")
+        for i in range(INSIGHT_SEARCH_BUDGET)
+    ]
+    ran = []
+
+    async def handler(req):
+        ran.append(req)
+        return ToolMessage(content="ok", tool_call_id="call-1", name="WebSearch")
+
+    refused = await mw.awrap_tool_call(
+        request("WebSearch", {"messages": history}), handler
+    )
+    assert ran == []
+    assert isinstance(refused, ToolMessage)
+    assert refused.status == "error"
+    assert "budget" in refused.content
+
+    allowed = await mw.awrap_tool_call(
+        request("WebFetch", {"messages": history}), handler
+    )
+    assert len(ran) == 1
+    assert isinstance(allowed, ToolMessage)
+    assert allowed.content == "ok"

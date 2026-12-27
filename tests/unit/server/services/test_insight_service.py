@@ -32,13 +32,18 @@ from src.server.services.insight_service import (
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _valid_output(**overrides) -> dict:
     """Return a minimal valid structured output dict."""
     data = {
         "headline": "Markets rally on strong earnings",
         "summary": "US equities closed higher. Tech led the advance.",
         "news_items": [
-            {"title": "AAPL beats estimates", "body": "Apple reported Q3 earnings above expectations.", "url": "https://example.com/aapl"},
+            {
+                "title": "AAPL beats estimates",
+                "body": "Apple reported Q3 earnings above expectations.",
+                "url": "https://example.com/aapl",
+            },
         ],
         "topics": [
             {"text": "Earnings", "trend": "up"},
@@ -52,17 +57,27 @@ def _valid_json_str(**overrides) -> str:
     return json.dumps(_valid_output(**overrides))
 
 
-def _make_watchlist_item(symbol: str, name: str = "", instrument_type: str = "stock") -> dict:
+def _make_watchlist_item(
+    symbol: str, name: str = "", instrument_type: str = "stock"
+) -> dict:
     return {"symbol": symbol, "name": name, "instrument_type": instrument_type}
 
 
-def _make_holding(symbol: str, name: str = "", quantity: int = 10, average_cost: float = 100.0) -> dict:
-    return {"symbol": symbol, "name": name, "quantity": quantity, "average_cost": average_cost}
+def _make_holding(
+    symbol: str, name: str = "", quantity: int = 10, average_cost: float = 100.0
+) -> dict:
+    return {
+        "symbol": symbol,
+        "name": name,
+        "quantity": quantity,
+        "average_cost": average_cost,
+    }
 
 
 # ---------------------------------------------------------------------------
 # _extract_structured_output
 # ---------------------------------------------------------------------------
+
 
 class TestExtractStructuredOutput:
     """Test _extract_structured_output (module-level function).
@@ -125,6 +140,7 @@ class TestExtractStructuredOutput:
 # _extract_with_fallback
 # ---------------------------------------------------------------------------
 
+
 class TestExtractWithFallback:
     """Test InsightService._extract_with_fallback."""
 
@@ -156,7 +172,9 @@ class TestExtractWithFallback:
         "src.server.services.insight_service._extract_structured_output",
         side_effect=ValueError("Direct JSON parsing failed"),
     )
-    async def test_direct_fails_llm_fallback_succeeds(self, mock_extract, mock_fallback):
+    async def test_direct_fails_llm_fallback_succeeds(
+        self, mock_extract, mock_fallback
+    ):
         svc = InsightService()
         result = await svc._extract_with_fallback("bad raw text", user_id=None)
 
@@ -174,7 +192,9 @@ class TestExtractWithFallback:
         "src.server.services.insight_service._extract_structured_output",
         side_effect=ValueError("Direct JSON parsing failed"),
     )
-    async def test_extract_with_fallback_threads_user_id(self, mock_extract, mock_fallback):
+    async def test_extract_with_fallback_threads_user_id(
+        self, mock_extract, mock_fallback
+    ):
         """user_id passed to _extract_with_fallback is forwarded to _llm_extract_fallback."""
         svc = InsightService()
         result = await svc._extract_with_fallback("bad raw text", user_id="usr-abc")
@@ -192,7 +212,9 @@ class TestExtractWithFallback:
         "src.server.services.insight_service._extract_structured_output",
         side_effect=ValueError("Direct JSON parsing failed"),
     )
-    async def test_extract_with_fallback_none_user_id(self, mock_extract, mock_fallback):
+    async def test_extract_with_fallback_none_user_id(
+        self, mock_extract, mock_fallback
+    ):
         """user_id=None is forwarded unchanged (system/scheduled path)."""
         svc = InsightService()
         result = await svc._extract_with_fallback("bad raw text", user_id=None)
@@ -204,6 +226,7 @@ class TestExtractWithFallback:
 # ---------------------------------------------------------------------------
 # _llm_extract_fallback
 # ---------------------------------------------------------------------------
+
 
 class TestLLMExtractFallback:
     """Test _llm_extract_fallback routes through LLMService.complete."""
@@ -293,6 +316,7 @@ class TestLLMExtractFallback:
 # generate_for_user
 # ---------------------------------------------------------------------------
 
+
 class TestGenerateForUser:
     """Test InsightService.generate_for_user."""
 
@@ -312,15 +336,32 @@ class TestGenerateForUser:
 
         mock_db.get_user_recent_completed_insight = AsyncMock(return_value=None)
         mock_db.create_market_insight_if_not_generating = AsyncMock(
-            return_value={"market_insight_id": "ins-1", "created_at": datetime.now(timezone.utc), "status": "generating", "type": "personalized"}
+            return_value={
+                "market_insight_id": "ins-1",
+                "created_at": datetime.now(timezone.utc),
+                "status": "generating",
+                "type": "personalized",
+            }
         )
 
         mock_agent.return_value = _valid_json_str()
 
         svc = InsightService()
 
-        with patch.object(svc, "_extract_with_fallback", new_callable=AsyncMock, return_value=valid), \
-             patch.object(svc, "_build_user_context", new_callable=AsyncMock, return_value="- AAPL (Apple Inc) [stock] [watchlist]\n- TSLA (Tesla) [portfolio: 50 shares @ $200.0]"):
+        with (
+            patch.object(
+                svc,
+                "_extract_with_fallback",
+                new_callable=AsyncMock,
+                return_value=valid,
+            ),
+            patch.object(
+                svc,
+                "_build_user_context",
+                new_callable=AsyncMock,
+                return_value="- AAPL (Apple Inc) [stock] [watchlist]\n- TSLA (Tesla) [portfolio: 50 shares @ $200.0]",
+            ),
+        ):
             result = await svc.generate_for_user(user_id)
 
         assert result["market_insight_id"] == "ins-1"
@@ -339,15 +380,29 @@ class TestGenerateForUser:
 
         mock_db.get_user_recent_completed_insight = AsyncMock(return_value=None)
         mock_db.create_market_insight_if_not_generating = AsyncMock(
-            return_value={"market_insight_id": "ins-2", "created_at": datetime.now(timezone.utc), "status": "generating", "type": "personalized"}
+            return_value={
+                "market_insight_id": "ins-2",
+                "created_at": datetime.now(timezone.utc),
+                "status": "generating",
+                "type": "personalized",
+            }
         )
 
         mock_agent.return_value = _valid_json_str()
 
         svc = InsightService()
 
-        with patch.object(svc, "_extract_with_fallback", new_callable=AsyncMock, return_value=valid), \
-             patch.object(svc, "_build_user_context", new_callable=AsyncMock, return_value=""):
+        with (
+            patch.object(
+                svc,
+                "_extract_with_fallback",
+                new_callable=AsyncMock,
+                return_value=valid,
+            ),
+            patch.object(
+                svc, "_build_user_context", new_callable=AsyncMock, return_value=""
+            ),
+        ):
             result = await svc.generate_for_user(user_id)
 
         assert result["market_insight_id"] == "ins-2"
@@ -367,7 +422,9 @@ class TestGenerateForUser:
 
         svc = InsightService()
 
-        with patch.object(svc, "_build_user_context", new_callable=AsyncMock, return_value=""):
+        with patch.object(
+            svc, "_build_user_context", new_callable=AsyncMock, return_value=""
+        ):
             with pytest.raises(InsightAlreadyGeneratingError) as exc_info:
                 await svc.generate_for_user("user-789")
 
@@ -386,7 +443,9 @@ class TestGenerateForUser:
 
         svc = InsightService()
 
-        with patch.object(svc, "_build_user_context", new_callable=AsyncMock, return_value=""):
+        with patch.object(
+            svc, "_build_user_context", new_callable=AsyncMock, return_value=""
+        ):
             result = await svc.generate_for_user("user-race")
 
         assert result["market_insight_id"] == "ins-just-done"
@@ -401,7 +460,9 @@ class TestGenerateForUser:
 
         svc = InsightService()
 
-        with patch.object(svc, "_build_user_context", new_callable=AsyncMock, return_value=""):
+        with patch.object(
+            svc, "_build_user_context", new_callable=AsyncMock, return_value=""
+        ):
             with pytest.raises(InsightAlreadyGeneratingError) as exc_info:
                 await svc.generate_for_user("user-unknown")
 
@@ -411,7 +472,11 @@ class TestGenerateForUser:
     @patch("src.server.services.insight_service.insight_db")
     async def test_recent_completed_returns_existing(self, mock_db):
         """Recently completed insight is returned directly (dedup)."""
-        recent = {"market_insight_id": "ins-recent", "status": "completed", "headline": "Old news"}
+        recent = {
+            "market_insight_id": "ins-recent",
+            "status": "completed",
+            "headline": "Old news",
+        }
         mock_db.get_user_generating_insight = AsyncMock(return_value=None)
         mock_db.get_user_recent_completed_insight = AsyncMock(return_value=recent)
 
@@ -426,17 +491,24 @@ class TestGenerateForUser:
     @patch("src.server.services.insight_service._research", new_callable=AsyncMock)
     async def test_generate_returns_immediately(self, mock_agent, mock_db):
         """generate_for_user returns the generating row without waiting."""
-        row = {"market_insight_id": "ins-async", "created_at": datetime.now(timezone.utc), "status": "generating"}
+        row = {
+            "market_insight_id": "ins-async",
+            "created_at": datetime.now(timezone.utc),
+            "status": "generating",
+        }
         mock_db.get_user_recent_completed_insight = AsyncMock(return_value=None)
         mock_db.create_market_insight_if_not_generating = AsyncMock(return_value=row)
 
         # Agent should NOT be awaited during generate_for_user
         async def hang_forever(*args, **kwargs):
             await asyncio.sleep(9999)
+
         mock_agent.side_effect = hang_forever
 
         svc = InsightService()
-        with patch.object(svc, "_build_user_context", new_callable=AsyncMock, return_value=""):
+        with patch.object(
+            svc, "_build_user_context", new_callable=AsyncMock, return_value=""
+        ):
             result = await svc.generate_for_user("user-async")
 
         assert result["market_insight_id"] == "ins-async"
@@ -451,6 +523,7 @@ class TestGenerateForUser:
 
         async def hang_forever(*args, **kwargs):
             await asyncio.sleep(9999)
+
         mock_agent.side_effect = hang_forever
 
         svc = InsightService()
@@ -466,7 +539,9 @@ class TestGenerateForUser:
     @pytest.mark.asyncio
     @patch("src.server.services.insight_service.insight_db")
     @patch("src.server.services.insight_service._research", new_callable=AsyncMock)
-    async def test_background_extraction_failure_marks_failed(self, mock_agent, mock_db):
+    async def test_background_extraction_failure_marks_failed(
+        self, mock_agent, mock_db
+    ):
         """Background task marks DB row as failed when extraction fails."""
         mock_db.fail_market_insight = AsyncMock()
         mock_agent.return_value = "totally garbage output"
@@ -474,7 +549,9 @@ class TestGenerateForUser:
         svc = InsightService()
 
         with patch.object(
-            svc, "_extract_with_fallback", new_callable=AsyncMock,
+            svc,
+            "_extract_with_fallback",
+            new_callable=AsyncMock,
             side_effect=ValueError("Could not extract structured output"),
         ):
             await svc._run_personalized_generation("user-garbage", "ins-bad", "prompt")
@@ -488,9 +565,12 @@ class TestGenerateForUser:
 # _build_user_context
 # ---------------------------------------------------------------------------
 
+
 class TestResearch:
     @pytest.mark.asyncio
-    async def test_web_fetch_extracts_with_the_users_fetch_model_for_that_run_only(self):
+    async def test_web_fetch_extracts_with_the_users_fetch_model_for_that_run_only(
+        self,
+    ):
         """A brief's WebFetch runs on the user's fetch model and client, as a
         chat turn's does, and the scheduler's next brief starts without them."""
         from langchain_core.messages import AIMessage
@@ -510,15 +590,25 @@ class TestResearch:
         resolved.llm.fetch_name = "user-fetch-model"
         resolved.subsidiary_llm_clients = {"fetch": client}
 
-        with patch("src.server.runtime.agent_config", MagicMock()), \
-             patch("src.server.services.llm.config.resolve_llm_config", AsyncMock(return_value=resolved)), \
-             patch("src.packs.finance.insight_graph.build_insight_graph", return_value=Graph()):
-            assert await _research("prompt", user_id="user-1", insight_type="personalized") == "brief"
+        with (
+            patch("src.server.runtime.agent_config", MagicMock()),
+            patch(
+                "src.server.services.llm.config.resolve_llm_config",
+                AsyncMock(return_value=resolved),
+            ),
+            patch(
+                "src.packs.finance.insight_graph.build_insight_graph",
+                return_value=Graph(),
+            ),
+        ):
+            assert (
+                await _research("prompt", user_id="user-1", insight_type="personalized")
+                == "brief"
+            )
 
         assert seen == {"model": "user-fetch-model", "client": client}
         assert fetch.fetch_model_override.get() is None
         assert fetch.fetch_llm_client_override.get() is None
-
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -541,7 +631,9 @@ class TestResearch:
 
         policies = {
             "allow_all": ALLOW_ALL,
-            "restricted": merge(None, PolicyLayer.model_validate({"models": {"allowed": ["m"]}})),
+            "restricted": merge(
+                None, PolicyLayer.model_validate({"models": {"allowed": ["m"]}})
+            ),
             None: None,
         }
 
@@ -549,18 +641,26 @@ class TestResearch:
             async def ainvoke(self, state, config):
                 return {"messages": [AIMessage(content="brief")]}
 
-        with patch("src.server.runtime.agent_config", MagicMock()), \
-             patch(
-                 "src.server.services.llm.config.resolve_llm_config",
-                 AsyncMock(side_effect=RuntimeError("no client")),
-             ), \
-             patch(
-                 "src.server.services.account.policy_for",
-                 AsyncMock(return_value=policies[policy]),
-             ), \
-             patch("src.packs.finance.insight_graph.build_insight_graph", return_value=Graph()):
+        with (
+            patch("src.server.runtime.agent_config", MagicMock()),
+            patch(
+                "src.server.services.llm.config.resolve_llm_config",
+                AsyncMock(side_effect=RuntimeError("no client")),
+            ),
+            patch(
+                "src.server.services.account.policy_for",
+                AsyncMock(return_value=policies[policy]),
+            ),
+            patch(
+                "src.packs.finance.insight_graph.build_insight_graph",
+                return_value=Graph(),
+            ),
+        ):
             if falls_back:
-                assert await _research("p", user_id="u", insight_type="personalized") == "brief"
+                assert (
+                    await _research("p", user_id="u", insight_type="personalized")
+                    == "brief"
+                )
             else:
                 with pytest.raises(RuntimeError, match="no client"):
                     await _research("p", user_id="u", insight_type="personalized")
@@ -573,13 +673,15 @@ class TestResearch:
         suspended = Account(org=Org("o", "Acme", suspended=True))
         refusal = Standing(suspended, suspended).refusal()
         fallback = AsyncMock()
-        with patch("src.server.runtime.agent_config", MagicMock()), \
-             patch(
-                 "src.server.services.llm.config.resolve_llm_config",
-                 AsyncMock(side_effect=refusal),
-             ), \
-             patch("src.server.services.account.policy_for", fallback), \
-             pytest.raises(AccountSuspended):
+        with (
+            patch("src.server.runtime.agent_config", MagicMock()),
+            patch(
+                "src.server.services.llm.config.resolve_llm_config",
+                AsyncMock(side_effect=refusal),
+            ),
+            patch("src.server.services.account.policy_for", fallback),
+            pytest.raises(AccountSuspended),
+        ):
             await _research("p", user_id="u", insight_type="personalized")
         fallback.assert_not_awaited()
 
@@ -596,15 +698,31 @@ class TestBuildUserContext:
     @pytest.mark.asyncio
     async def test_large_watchlist_capped_at_max(self):
         """30+ watchlist symbols are capped at DEFAULT_MAX_SYMBOLS (20)."""
-        symbols = [_make_watchlist_item(f"SYM{i:02d}", f"Company {i}") for i in range(35)]
+        symbols = [
+            _make_watchlist_item(f"SYM{i:02d}", f"Company {i}") for i in range(35)
+        ]
         watchlist = {"watchlist_id": "wl-1"}
 
         svc = InsightService()
         assert svc._max_symbols == DEFAULT_MAX_SYMBOLS  # 20
 
-        with patch("src.packs.finance.database.watchlist.get_user_watchlists", new_callable=AsyncMock, return_value=[watchlist]), \
-             patch("src.packs.finance.database.watchlist.get_watchlist_items", new_callable=AsyncMock, return_value=symbols), \
-             patch("src.packs.finance.database.portfolio.get_user_portfolio", new_callable=AsyncMock, return_value=[]):
+        with (
+            patch(
+                "src.packs.finance.database.watchlist.get_user_watchlists",
+                new_callable=AsyncMock,
+                return_value=[watchlist],
+            ),
+            patch(
+                "src.packs.finance.database.watchlist.get_watchlist_items",
+                new_callable=AsyncMock,
+                return_value=symbols,
+            ),
+            patch(
+                "src.packs.finance.database.portfolio.get_user_portfolio",
+                new_callable=AsyncMock,
+                return_value=[],
+            ),
+        ):
             result = await svc._build_user_context("user-big")
 
         lines = [line for line in result.strip().split("\n") if line.startswith("- ")]
@@ -619,9 +737,23 @@ class TestBuildUserContext:
 
         svc = InsightService()
 
-        with patch("src.packs.finance.database.watchlist.get_user_watchlists", new_callable=AsyncMock, return_value=[watchlist]), \
-             patch("src.packs.finance.database.watchlist.get_watchlist_items", new_callable=AsyncMock, return_value=wl_items), \
-             patch("src.packs.finance.database.portfolio.get_user_portfolio", new_callable=AsyncMock, return_value=holdings):
+        with (
+            patch(
+                "src.packs.finance.database.watchlist.get_user_watchlists",
+                new_callable=AsyncMock,
+                return_value=[watchlist],
+            ),
+            patch(
+                "src.packs.finance.database.watchlist.get_watchlist_items",
+                new_callable=AsyncMock,
+                return_value=wl_items,
+            ),
+            patch(
+                "src.packs.finance.database.portfolio.get_user_portfolio",
+                new_callable=AsyncMock,
+                return_value=holdings,
+            ),
+        ):
             result = await svc._build_user_context("user-dup")
 
         lines = result.strip().split("\n")
@@ -639,14 +771,34 @@ class TestBuildUserContext:
     @pytest.mark.asyncio
     async def test_a_holding_reads_in_its_own_currency(self):
         holdings = [
-            {"symbol": "600519.SH", "name": "Kweichow Moutai", "quantity": Decimal("100.00000000"),
-             "average_cost": Decimal("1400.0000"), "currency": "CNY"},
-            {"symbol": "NVDA", "name": "NVIDIA", "quantity": Decimal("5"),
-             "average_cost": None, "currency": "USD"},
+            {
+                "symbol": "600519.SH",
+                "name": "Kweichow Moutai",
+                "quantity": Decimal("100.00000000"),
+                "average_cost": Decimal("1400.0000"),
+                "currency": "CNY",
+            },
+            {
+                "symbol": "NVDA",
+                "name": "NVIDIA",
+                "quantity": Decimal("5"),
+                "average_cost": None,
+                "currency": "USD",
+            },
         ]
 
-        with patch("src.packs.finance.database.watchlist.get_user_watchlists", new_callable=AsyncMock, return_value=[]), \
-             patch("src.packs.finance.database.portfolio.get_user_portfolio", new_callable=AsyncMock, return_value=holdings):
+        with (
+            patch(
+                "src.packs.finance.database.watchlist.get_user_watchlists",
+                new_callable=AsyncMock,
+                return_value=[],
+            ),
+            patch(
+                "src.packs.finance.database.portfolio.get_user_portfolio",
+                new_callable=AsyncMock,
+                return_value=holdings,
+            ),
+        ):
             result = await InsightService()._build_user_context("user-cny")
 
         assert result.split("\n") == [
@@ -659,6 +811,7 @@ class TestBuildUserContext:
 # Schedule computation
 # ---------------------------------------------------------------------------
 
+
 class TestSchedule:
     """Test schedule computation methods."""
 
@@ -669,30 +822,31 @@ class TestSchedule:
         InsightService._instance = None
 
     def test_todays_schedule_weekday(self):
-        """Weekday schedule includes pre_market + market_updates + post_market."""
-        svc = InsightService()
-        # 2025-01-06 is a Monday
+        """Weekday schedule: 08:00 pre, 11:30/15:30 updates, 23:30 post (Beijing)."""
         from zoneinfo import ZoneInfo
-        et = ZoneInfo("America/New_York")
-        monday = datetime(2025, 1, 6, 8, 0, tzinfo=et)
+
+        svc = InsightService()
+        bjt = ZoneInfo("Asia/Shanghai")
+        # 2025-01-06 is a Monday
+        monday = datetime(2025, 1, 6, 8, 0, tzinfo=bjt)
 
         jobs = svc._todays_schedule(monday)
+        times = [t.strftime("%H:%M") for t, _ in jobs]
         types = [jtype for _, jtype in jobs]
 
         assert types[0] == "pre_market"
         assert types[-1] == "post_market"
-        assert "market_update" in types
-        # Weekday: pre + post + 11 hourly updates (10:00..20:00 inclusive, 60 min interval)
-        market_updates = [t for t in types if t == "market_update"]
-        assert len(market_updates) == 11
+        assert times == ["08:00", "11:30", "15:30", "23:30"]
+        assert types.count("market_update") == 2
 
     def test_todays_schedule_weekend(self):
         """Weekend schedule has pre_market and post_market only (no market_update)."""
-        svc = InsightService()
         from zoneinfo import ZoneInfo
-        et = ZoneInfo("America/New_York")
+
+        svc = InsightService()
+        bjt = ZoneInfo("Asia/Shanghai")
         # 2025-01-04 is a Saturday
-        saturday = datetime(2025, 1, 4, 8, 0, tzinfo=et)
+        saturday = datetime(2025, 1, 4, 8, 0, tzinfo=bjt)
 
         jobs = svc._todays_schedule(saturday)
         types = [jtype for _, jtype in jobs]
@@ -704,11 +858,12 @@ class TestSchedule:
 
     def test_next_job_wraps_to_tomorrow(self):
         """When no jobs remain today, _next_job returns first job tomorrow."""
-        svc = InsightService()
         from zoneinfo import ZoneInfo
-        et = ZoneInfo("America/New_York")
-        # 11 PM -- after all jobs for the day
-        late_night = datetime(2025, 1, 6, 23, 0, tzinfo=et)
+
+        svc = InsightService()
+        bjt = ZoneInfo("Asia/Shanghai")
+        # 23:45 -- after all jobs for the day
+        late_night = datetime(2025, 1, 6, 23, 45, tzinfo=bjt)
 
         result = svc._next_job(late_night)
 
@@ -743,36 +898,70 @@ class TestCatchupIfNeeded:
 
     @pytest.mark.asyncio
     async def test_catchup_failure_is_nonfatal(self):
-        friday = datetime(2025, 3, 14, 14, 0, tzinfo=ET)
+        from zoneinfo import ZoneInfo
+
+        bjt = ZoneInfo("Asia/Shanghai")
         # Should not raise: catch-up failure is non-fatal
-        mock_gen = await self._catchup_at(friday, side_effect=Exception("DB down"))
+        mock_gen = await self._catchup_at(
+            datetime(2025, 3, 14, 11, 45, tzinfo=bjt), side_effect=Exception("DB down")
+        )
         mock_gen.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_catchup_picks_pre_market_before_10(self):
-        mock_gen = await self._catchup_at(datetime(2025, 3, 14, 8, 0, tzinfo=ET))
+    async def test_catchup_picks_pre_market_at_its_slot(self):
+        from zoneinfo import ZoneInfo
+
+        bjt = ZoneInfo("Asia/Shanghai")
+        mock_gen = await self._catchup_at(datetime(2025, 3, 14, 8, 0, tzinfo=bjt))
         assert mock_gen.call_args[0][0] == "pre_market"
 
     @pytest.mark.asyncio
-    async def test_catchup_picks_market_update_midday(self):
-        mock_gen = await self._catchup_at(datetime(2025, 3, 14, 14, 0, tzinfo=ET))
+    async def test_catchup_picks_market_update_within_its_window(self):
+        from zoneinfo import ZoneInfo
+
+        bjt = ZoneInfo("Asia/Shanghai")
+        mock_gen = await self._catchup_at(datetime(2025, 3, 14, 11, 45, tzinfo=bjt))
         assert mock_gen.call_args[0][0] == "market_update"
 
     @pytest.mark.asyncio
     async def test_catchup_picks_post_market_evening(self):
-        mock_gen = await self._catchup_at(datetime(2025, 3, 15, 21, 0, tzinfo=ET))
+        from zoneinfo import ZoneInfo
+
+        bjt = ZoneInfo("Asia/Shanghai")
+        mock_gen = await self._catchup_at(datetime(2025, 3, 14, 23, 45, tzinfo=bjt))
         assert mock_gen.call_args[0][0] == "post_market"
 
     @pytest.mark.asyncio
+    async def test_catchup_skips_a_stale_slot(self):
+        """A restart mid-cycle runs nothing: the last slot is past its window."""
+        from zoneinfo import ZoneInfo
+
+        bjt = ZoneInfo("Asia/Shanghai")
+        mock_gen = await self._catchup_at(datetime(2025, 3, 14, 14, 0, tzinfo=bjt))
+        mock_gen.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_catchup_skips_before_first_job(self):
+        from zoneinfo import ZoneInfo
+
+        bjt = ZoneInfo("Asia/Shanghai")
+        mock_gen = await self._catchup_at(datetime(2025, 3, 14, 7, 0, tzinfo=bjt))
+        mock_gen.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_catchup_skips_market_update_on_a_weekend(self):
-        """A Saturday afternoon restart runs nothing: the weekend has no hourly update."""
-        mock_gen = await self._catchup_at(datetime(2025, 3, 15, 14, 0, tzinfo=ET))
+        """A Saturday afternoon restart runs nothing: the weekend has no intraday update."""
+        from zoneinfo import ZoneInfo
+
+        bjt = ZoneInfo("Asia/Shanghai")
+        mock_gen = await self._catchup_at(datetime(2025, 3, 15, 14, 0, tzinfo=bjt))
         mock_gen.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
 # _generate_insight (system scheduled)
 # ---------------------------------------------------------------------------
+
 
 class TestGenerateInsight:
     """Test scheduled system insight generation."""
@@ -794,7 +983,9 @@ class TestGenerateInsight:
     @pytest.mark.asyncio
     @patch("src.server.services.insight_service._research", new_callable=AsyncMock)
     @patch("src.server.services.insight_service.insight_db")
-    async def test_no_key_skips_before_claiming_a_row(self, mock_db, mock_research, a_key_serves):
+    async def test_no_key_skips_before_claiming_a_row(
+        self, mock_db, mock_research, a_key_serves
+    ):
         """Self-hosted with no model connected yet is no failure: nothing is
         claimed, nothing runs, and the next job asks again."""
         a_key_serves.return_value = True
@@ -810,9 +1001,13 @@ class TestGenerateInsight:
     @pytest.mark.asyncio
     @patch("src.server.services.insight_service._research", new_callable=AsyncMock)
     @patch("src.server.services.insight_service.insight_db")
-    async def test_a_hosted_deployment_is_never_asked(self, mock_db, mock_research, a_key_serves):
+    async def test_a_hosted_deployment_is_never_asked(
+        self, mock_db, mock_research, a_key_serves
+    ):
         """A hosted brief runs on the deployment's own keys, as it always has."""
-        mock_db.claim_system_insight = AsyncMock(return_value=SystemInsightClaim(row=None))
+        mock_db.claim_system_insight = AsyncMock(
+            return_value=SystemInsightClaim(row=None)
+        )
 
         with patch("src.config.settings.HOST_MODE", "platform"):
             await InsightService()._generate_insight(
@@ -863,12 +1058,16 @@ class TestGenerateInsight:
             return_value=SystemInsightClaim(holder_id="other")
         )
 
-        await svc._generate_insight("post_market", datetime(2025, 3, 14, 20, 30, tzinfo=ET))
+        await svc._generate_insight(
+            "post_market", datetime(2025, 3, 14, 20, 30, tzinfo=ET)
+        )
 
         call = mock_db.claim_system_insight.call_args
         assert call.args == ("post_market",)
         assert call.kwargs["fresh_within"] == STALENESS_WINDOWS["post_market"]
-        assert call.kwargs["in_flight_within"] == timedelta(seconds=600) + IN_FLIGHT_SLACK
+        assert (
+            call.kwargs["in_flight_within"] == timedelta(seconds=600) + IN_FLIGHT_SLACK
+        )
 
     @pytest.mark.asyncio
     @patch("src.server.services.insight_service._research", new_callable=AsyncMock)
@@ -879,7 +1078,9 @@ class TestGenerateInsight:
             return_value=SystemInsightClaim(holder_id="other")
         )
 
-        await svc._generate_insight("market_update", datetime(2025, 3, 14, 14, 0, tzinfo=ET))
+        await svc._generate_insight(
+            "market_update", datetime(2025, 3, 14, 14, 0, tzinfo=ET)
+        )
 
         mock_db.claim_system_insight.assert_awaited_once()
         mock_db.get_market_insight.assert_not_called()
@@ -893,7 +1094,11 @@ class TestGenerateInsight:
             (SystemInsightClaim(row={"market_insight_id": "takeover"}), 1),
             (SystemInsightClaim(holder_id="other", holder_in_flight=True), 0),
         ],
-        ids=["holder-completes", "holder-fails-or-expires", "another-worker-takes-over"],
+        ids=[
+            "holder-completes",
+            "holder-fails-or-expires",
+            "another-worker-takes-over",
+        ],
     )
     @patch("src.server.services.insight_service.HOLDER_POLL_SECONDS", 0)
     @patch("src.server.services.insight_service._research", new_callable=AsyncMock)
@@ -904,14 +1109,23 @@ class TestGenerateInsight:
         """The worker that lost runs only if its own later claim succeeds."""
         svc = InsightService()
         in_flight = SystemInsightClaim(holder_id="winner", holder_in_flight=True)
-        mock_db.claim_system_insight = AsyncMock(side_effect=[in_flight, in_flight, outcome])
+        mock_db.claim_system_insight = AsyncMock(
+            side_effect=[in_flight, in_flight, outcome]
+        )
         mock_db.complete_market_insight = AsyncMock()
         mock_agent.return_value = "{}"
         svc._extract_with_fallback = AsyncMock(
-            return_value={"headline": "h", "summary": "s", "news_items": [], "topics": []}
+            return_value={
+                "headline": "h",
+                "summary": "s",
+                "news_items": [],
+                "topics": [],
+            }
         )
 
-        await svc._generate_insight("market_update", datetime(2025, 3, 14, 14, 0, tzinfo=ET))
+        await svc._generate_insight(
+            "market_update", datetime(2025, 3, 14, 14, 0, tzinfo=ET)
+        )
 
         assert mock_db.claim_system_insight.await_count == 3
         assert mock_agent.await_count == runs
@@ -919,7 +1133,9 @@ class TestGenerateInsight:
     @pytest.mark.asyncio
     @patch("src.server.services.insight_service._research", new_callable=AsyncMock)
     @patch("src.server.services.insight_service.insight_db")
-    async def test_a_slow_extraction_times_out_with_the_research(self, mock_db, mock_agent):
+    async def test_a_slow_extraction_times_out_with_the_research(
+        self, mock_db, mock_agent
+    ):
         """The timeout bounds the whole run, so it cannot outlive its claim's hold."""
         svc = InsightService()
         svc._generation_timeout = 0.1
@@ -934,7 +1150,9 @@ class TestGenerateInsight:
 
         svc._extract_with_fallback = slow_extract
 
-        await svc._generate_insight("market_update", datetime(2025, 3, 14, 14, 0, tzinfo=ET))
+        await svc._generate_insight(
+            "market_update", datetime(2025, 3, 14, 14, 0, tzinfo=ET)
+        )
 
         mock_db.complete_market_insight.assert_not_called()
         assert "Timeout" in mock_db.fail_market_insight.call_args[0][1]
@@ -951,7 +1169,9 @@ class TestNoKeyServes:
         from src.server.services.llm.payers import ModelPayer
 
         rows = [
-            ModelPayer(name="saved-model", provider="p", custom=True, payer=None, needs="key"),
+            ModelPayer(
+                name="saved-model", provider="p", custom=True, payer=None, needs="key"
+            ),
             ModelPayer(
                 name="deployment-model",
                 provider="p",
@@ -986,6 +1206,7 @@ class TestNoKeyServes:
 # _extract_json_string (utility)
 # ---------------------------------------------------------------------------
 
+
 class TestExtractJsonString:
     """Test _extract_json_string helper."""
 
@@ -1003,7 +1224,9 @@ class TestExtractJsonString:
 
     def test_json_embedded_in_reasoning(self):
         inner = '{"headline": "Test", "summary": "S"}'
-        text = f"Let me think about this...\n\n```json\n{inner}\n```\n\nThat looks right."
+        text = (
+            f"Let me think about this...\n\n```json\n{inner}\n```\n\nThat looks right."
+        )
         assert _extract_json_string(text) == inner
 
     def test_json_no_fence_in_reasoning(self):

@@ -6,11 +6,15 @@ alone. Each brief is one run that nobody resumes or steers: no checkpointer,
 no store, no runtime context.
 """
 
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from deepagents.middleware.patch_tool_calls import PatchToolCallsMiddleware
 from langchain.agents import create_agent
+from langchain.agents.middleware.types import AgentMiddleware, ToolCallRequest
 from langchain_anthropic.middleware import AnthropicPromptCachingMiddleware
+from langchain_core.messages import ToolMessage
+from langgraph.types import Command
 
 from harness.agent.limits import UNBOUNDED_RECURSION_LIMIT
 from harness.agent.middleware import (
@@ -39,11 +43,53 @@ from src.tools.market_data.tool import (
 from src.tools.sec.tool import get_sec_filing
 from src.server.pack_api.web import get_web_search_tool, web_fetch_tool
 
+# WebSearch calls one brief may make. Each call bills a search-provider credit,
+# and a brief has no step cap, so a run with a broad prompt could spend dozens.
+INSIGHT_SEARCH_BUDGET = 5
+
+SEARCH_BUDGET_REFUSAL = (
+    "Not run: this brief's WebSearch budget of {count} calls is used up. Use "
+    "the pages you already fetched, or the market-data and SEC tools, and answer "
+    "with what you have."
+)
+
+
+class SearchBudgetMiddleware(AgentMiddleware):
+    """Refuses WebSearch past a fixed budget counted from the run's own history."""
+
+    async def awrap_tool_call(
+        self,
+        request: ToolCallRequest,
+        handler: Callable[[ToolCallRequest], Awaitable[ToolMessage | Command]],
+    ) -> ToolMessage | Command:
+        call = request.tool_call
+        if call.get("name") != "WebSearch":
+            return await handler(request)
+        state = request.state if isinstance(request.state, dict) else {}
+        used = sum(
+            1
+            for m in state.get("messages") or ()
+            if isinstance(m, ToolMessage) and m.name == "WebSearch"
+        )
+        if used >= INSIGHT_SEARCH_BUDGET:
+            return ToolMessage(
+                content=SEARCH_BUDGET_REFUSAL.format(count=INSIGHT_SEARCH_BUDGET),
+                tool_call_id=call.get("id"),
+                name="WebSearch",
+                status="error",
+            )
+        return await handler(request)
+
+
 INSIGHT_RESEARCH_PROMPT = (
-    "You research financial markets for a market brief. Use WebSearch for news "
-    "and current events, WebFetch to read a page in full, and the market-data "
-    "and SEC tools for prices, company data and filings. Report only what your "
-    "sources support."
+    "You research financial markets for a market brief covering the US, Hong "
+    "Kong and mainland China (A-share) markets. Use WebSearch for news and "
+    "current events (in Chinese for mainland and Hong Kong stories when "
+    "useful), WebFetch to read a page in full, and the market-data and SEC "
+    "tools for prices, company data and filings. Make at most "
+    f"{INSIGHT_SEARCH_BUDGET} WebSearch calls, with broad queries that cover "
+    "several stories, and report only what your sources support. Write the "
+    "brief in English, ending the summary with a Chinese translation."
 )
 
 
@@ -93,6 +139,7 @@ def build_insight_graph(config: AgentConfig) -> Any:
             # Ahead of the tool wrappers, as in the chat stacks. With no step cap,
             # it ends a loop before the generation timeout discards the brief.
             RepeatCallGuardMiddleware(),
+            SearchBudgetMiddleware(),
             ToolArgumentParsingMiddleware(),
             ToolErrorHandlingMiddleware(),
             ToolResultNormalizationMiddleware(),

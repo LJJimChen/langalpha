@@ -1,11 +1,13 @@
 """InsightService — Schedule-based market insights from a research agent.
 
-Schedule (all times Eastern / America/New_York):
-  - 9:00 AM  pre_market    — Overnight + pre-market news
-  - 10–20    market_update  — Hourly news summaries (weekdays only)
-  - 8:30 PM  post_market   — End-of-day recap
+Schedule times are in ``market_insight.timezone`` (config.yaml, Asia/Shanghai
+by default: 08:00-24:00 Beijing time). The default config runs:
+  - 08:00  pre_market    — Overnight US close + HK/A-share pre-open
+  - 11:30, 15:30  market_update — Intraday summaries (weekdays only)
+  - 23:30  post_market   — Day recap + US open / evening wrap
 
-Weekends: pre_market and post_market only — no hourly updates.
+Coverage is the US, Hong Kong and mainland China (A-share) markets.
+Weekends: pre_market and post_market only — no intraday updates.
 """
 
 import asyncio
@@ -24,6 +26,7 @@ from src.packs.finance.database import market_insight as insight_db
 logger = logging.getLogger(__name__)
 
 ET = ZoneInfo("America/New_York")
+BEIJING = ZoneInfo("Asia/Shanghai")
 
 # Staleness windows: skip a job if a matching insight already exists within this window
 STALENESS_WINDOWS = {
@@ -46,7 +49,10 @@ HOLDER_POLL_SECONDS = 15
 
 _TAIL = (
     "Only include genuinely noteworthy stories. "
-    "Report facts, not predictions or recommendations. US market focus."
+    "Report facts, not predictions or recommendations. "
+    "Focus on the US, Hong Kong and mainland China (A-share) markets. "
+    "Write headline, news items and topics in English; write summary in "
+    "English and end it with a Chinese translation prefixed '中文：'."
 )
 
 _JSON_GUIDELINES = """
@@ -54,7 +60,7 @@ You MUST respond with ONLY a valid JSON object (no markdown, no explanation, no 
 The JSON must have exactly these fields:
 {
   "headline": "Concise headline capturing the dominant market theme (max 120 chars)",
-  "summary": "2-3 sentence overview of the most important developments",
+  "summary": "2-3 sentence English overview of the most important developments, ending with its Chinese translation prefixed '中文：'",
   "news_items": [
     {"title": "Short factual headline", "body": "2-4 sentence factual summary", "url": "source URL or null"}
   ],
@@ -66,29 +72,38 @@ Include 4-8 news_items and 3-5 topics. Respond with ONLY the JSON object.
 """
 
 
-def _build_instruction(insight_type: str, now_et: datetime) -> str:
+def _tz_label(now: datetime) -> str:
+    """Abbreviation for ``now``'s zone (CST, EST, EDT, ...)."""
+    return now.strftime("%Z") or now.tzname() or "UTC"
+
+
+def _build_instruction(
+    insight_type: str, now: datetime, window_minutes: int = 60
+) -> str:
     """Build the research instruction for the given job type."""
-    time_str = now_et.strftime("%A, %B %-d, %Y %-I:%M %p ET")
-    today_date = now_et.strftime("%A, %B %-d, %Y")
+    tz = _tz_label(now)
+    time_str = now.strftime("%A, %B %-d, %Y %-I:%M %p") + f" {tz}"
+    today_date = now.strftime("%A, %B %-d, %Y")
 
     if insight_type == "pre_market":
-        yesterday = now_et - timedelta(days=1)
-        yesterday_date = yesterday.strftime("%A, %B %-d, %Y")
         return (
             f"Current time: {time_str}\n\n"
-            f"Curate the most significant US financial market news "
-            f"from last night ({yesterday_date} ~8 PM ET) through this morning. "
+            f"Curate the most significant financial market news from overnight "
+            f"through this morning: the US session that just closed, after-hours "
+            f"developments, and what matters for the Hong Kong and mainland China "
+            f"(A-share) session ahead. "
             f"For each story, provide a short headline and a 2-4 sentence "
             f"factual summary of what happened. {_TAIL}"
         )
 
     if insight_type == "market_update":
-        window_end = now_et.strftime("%-I:%M %p")
-        window_start = (now_et - timedelta(hours=1)).strftime("%-I:%M %p")
+        window_end = now.strftime("%-I:%M %p")
+        window_start = (now - timedelta(minutes=window_minutes)).strftime("%-I:%M %p")
         return (
             f"Current time: {time_str}\n\n"
-            f"Curate the most significant US financial market news from the "
-            f"past hour ({window_start} – {window_end} ET). "
+            f"Curate the most significant financial market news from the "
+            f"past {window_minutes} minutes ({window_start} – {window_end} {tz}), "
+            f"covering the US, Hong Kong and mainland China (A-share) markets. "
             f"For each story, provide a short headline and a 2-4 sentence "
             f"factual summary of what happened. {_TAIL}"
         )
@@ -96,22 +111,23 @@ def _build_instruction(insight_type: str, now_et: datetime) -> str:
     # post_market
     return (
         f"Current time: {time_str}\n\n"
-        f"Curate the most significant US financial market news from today "
-        f"({today_date}) for an end-of-day recap. "
+        f"Curate the most significant financial market news from today "
+        f"({today_date}) for an end-of-day recap of the Hong Kong and mainland "
+        f"China (A-share) sessions and the US session that is now opening or "
+        f"underway. "
         f"For each story, provide a short headline and a 2-4 sentence "
         f"factual summary of what happened. {_TAIL}"
     )
 
 
-def _build_personalized_instruction(
-    symbols_context: str, now_et: datetime
-) -> str:
+def _build_personalized_instruction(symbols_context: str, now: datetime) -> str:
     """Build a personalized insight prompt with watchlist/portfolio context."""
-    time_str = now_et.strftime("%A, %B %-d, %Y %-I:%M %p ET")
+    time_str = now.strftime("%A, %B %-d, %Y %-I:%M %p") + f" {_tz_label(now)}"
     return (
         f"Current time: {time_str}\n\n"
         f"Generate a personalized market brief focused on the user's portfolio "
-        f"and watchlist. Cover the most significant recent news, price movements, "
+        f"and watchlist across the US, Hong Kong and mainland China (A-share) "
+        f"markets. Cover the most significant recent news, price movements, "
         f"and developments for these holdings:\n\n{symbols_context}\n\n"
         f"For each relevant story, provide a short headline and a 2-4 sentence "
         f"factual summary. Prioritize stories that directly affect the listed "
@@ -175,9 +191,7 @@ def _extract_structured_output(raw_text: str) -> dict:
         except (json.JSONDecodeError, Exception):
             pass
 
-    raise ValueError(
-        "Direct JSON parsing failed — caller should invoke LLM fallback"
-    )
+    raise ValueError("Direct JSON parsing failed — caller should invoke LLM fallback")
 
 
 async def _llm_extract_fallback(raw_text: str, user_id: str | None) -> dict:
@@ -226,7 +240,9 @@ async def _no_key_serves(user_id: str) -> bool:
     llm = deployment_llm()
     deployment_model = slot_model(llm, "background") if llm else None
     try:
-        saved = saved_default_model(await user_models.get_model_preference(user_id), "background")
+        saved = saved_default_model(
+            await user_models.get_model_preference(user_id), "background"
+        )
         model = saved or deployment_model
         if not model:
             return True
@@ -282,7 +298,11 @@ async def _research(
             from src.server.services.llm.config import resolve_llm_config
 
             config = await resolve_llm_config(
-                config, user_id, request_model=None, is_byok=True, slot="background",
+                config,
+                user_id,
+                request_model=None,
+                is_byok=True,
+                slot="background",
                 user_facing=False,
             )
         except Exception as exc:
@@ -299,10 +319,14 @@ async def _research(
             policy = await policy_for(user_id)
             if policy is None or not policy.unrestricted:
                 raise
-            logger.warning(f"[MARKET_INSIGHT] Could not resolve user LLM, falling back to system: {exc}")
+            logger.warning(
+                f"[MARKET_INSIGHT] Could not resolve user LLM, falling back to system: {exc}"
+            )
 
     if config.llm is None:
-        raise ValueError("No LLM configured — set a model in agent_config.yaml or select one in Settings")
+        raise ValueError(
+            "No LLM configured — set a model in agent_config.yaml or select one in Settings"
+        )
 
     graph = build_insight_graph(config)
     input_state = {"messages": [HumanMessage(content=prompt)]}
@@ -315,11 +339,16 @@ async def _research(
     # A research run has no step cap, so it names a tracer that does not hold
     # its run tree, as a chat turn does. Tagged so its spend and failures can
     # be told apart from chat turns, which share the project.
-    metadata = get_langsmith_metadata(user_id=requested_by, workflow_type="market_insight")
-    metadata.update(origin="user" if requested_by else "system", insight_type=insight_type)
+    metadata = get_langsmith_metadata(
+        user_id=requested_by, workflow_type="market_insight"
+    )
+    metadata.update(
+        origin="user" if requested_by else "system", insight_type=insight_type
+    )
     run_config = with_run_tracer({"metadata": metadata, "tags": ["workflow:insight"]})
     result = await asyncio.create_task(
-        graph.ainvoke(input_state, run_config), context=run_context,
+        graph.ainvoke(input_state, run_config),
+        context=run_context,
     )
 
     # Extract text from the last AI message
@@ -356,16 +385,16 @@ class InsightService:
         self._shutdown_event = asyncio.Event()
         # Defaults (overridden by config in start())
         self._enabled = True
-        self._tz = ET
+        self._tz = BEIJING
         self._generation_timeout = DEFAULT_GENERATION_TIMEOUT
         self._max_symbols = DEFAULT_MAX_SYMBOLS
         self._dedup_window_minutes = DEFAULT_DEDUP_WINDOW_MINUTES
         # Schedule times (overridden by config)
-        self._pre_market = datetime.strptime("04:00", "%H:%M").time()
-        self._post_market = datetime.strptime("20:30", "%H:%M").time()
-        self._update_start = datetime.strptime("10:00", "%H:%M").time()
-        self._update_end = datetime.strptime("20:00", "%H:%M").time()
-        self._update_interval_min = 60
+        self._pre_market = datetime.strptime("08:00", "%H:%M").time()
+        self._post_market = datetime.strptime("23:30", "%H:%M").time()
+        self._update_start = datetime.strptime("11:30", "%H:%M").time()
+        self._update_end = datetime.strptime("16:00", "%H:%M").time()
+        self._update_interval_min = 240
 
     async def start(self) -> None:
         """Load config and start the schedule loop."""
@@ -379,26 +408,24 @@ class InsightService:
             "dedup_window_minutes", DEFAULT_DEDUP_WINDOW_MINUTES
         )
 
-        tz_name = config.get("timezone", "America/New_York")
+        tz_name = config.get("timezone", "Asia/Shanghai")
         self._tz = ZoneInfo(tz_name)
 
         schedule = config.get("schedule", {})
         if schedule:
             self._pre_market = datetime.strptime(
-                schedule.get("pre_market", "04:00"), "%H:%M"
+                schedule.get("pre_market", "08:00"), "%H:%M"
             ).time()
             self._post_market = datetime.strptime(
-                schedule.get("post_market", "20:30"), "%H:%M"
+                schedule.get("post_market", "23:30"), "%H:%M"
             ).time()
             self._update_start = datetime.strptime(
-                schedule.get("market_update_start", "10:00"), "%H:%M"
+                schedule.get("market_update_start", "11:30"), "%H:%M"
             ).time()
             self._update_end = datetime.strptime(
-                schedule.get("market_update_end", "20:00"), "%H:%M"
+                schedule.get("market_update_end", "16:00"), "%H:%M"
             ).time()
-            self._update_interval_min = schedule.get(
-                "market_update_interval", 60
-            )
+            self._update_interval_min = schedule.get("market_update_interval", 60)
 
         if not self._enabled:
             logger.info("[MARKET_INSIGHT] Disabled by config")
@@ -425,13 +452,10 @@ class InsightService:
             run_at, job_type = next_job
             logger.info(
                 f"[MARKET_INSIGHT] Service started, "
-                f"next job: {job_type} at {run_at.strftime('%H:%M')} ET"
+                f"next job: {job_type} at {run_at.strftime('%H:%M')} {_tz_label(run_at)}"
             )
         else:
-            logger.info(
-                "[MARKET_INSIGHT] Service started, "
-                "no more jobs today"
-            )
+            logger.info("[MARKET_INSIGHT] Service started, no more jobs today")
 
     async def shutdown(self) -> None:
         """Gracefully stop the schedule loop."""
@@ -474,7 +498,9 @@ class InsightService:
             prompt = _build_personalized_instruction(symbols_context, now_et)
         else:
             # Empty watchlist/portfolio — fall back to generic brief
-            prompt = _build_instruction("market_update", now_et)
+            prompt = _build_instruction(
+                "market_update", now_et, window_minutes=self._update_interval_min
+            )
 
         # Atomic idempotency: try to insert, handle conflict from partial unique index
         row = await insight_db.create_market_insight_if_not_generating(
@@ -553,10 +579,14 @@ class InsightService:
             )
             try:
                 await asyncio.shield(
-                    insight_db.fail_market_insight(insight_id, f"Timeout after {elapsed_ms}ms")
+                    insight_db.fail_market_insight(
+                        insight_id, f"Timeout after {elapsed_ms}ms"
+                    )
                 )
             except Exception:
-                logger.warning(f"[MARKET_INSIGHT] Failed to mark {insight_id} as failed")
+                logger.warning(
+                    f"[MARKET_INSIGHT] Failed to mark {insight_id} as failed"
+                )
         except Exception as e:
             elapsed_ms = int((time.monotonic() - start_time) * 1000)
             logger.error(
@@ -565,11 +595,11 @@ class InsightService:
                 exc_info=True,
             )
             try:
-                await asyncio.shield(
-                    insight_db.fail_market_insight(insight_id, str(e))
-                )
+                await asyncio.shield(insight_db.fail_market_insight(insight_id, str(e)))
             except Exception:
-                logger.warning(f"[MARKET_INSIGHT] Failed to mark {insight_id} as failed")
+                logger.warning(
+                    f"[MARKET_INSIGHT] Failed to mark {insight_id} as failed"
+                )
 
     async def _build_user_context(self, user_id: str) -> str:
         """Build symbols context from user's watchlists and portfolio, capped."""
@@ -586,26 +616,36 @@ class InsightService:
         # Watchlist items (concurrent fetch to avoid N+1)
         try:
             watchlists = await get_user_watchlists(user_id)
-            items_lists = await asyncio.gather(*[
-                get_watchlist_items(wl["watchlist_id"], user_id) for wl in watchlists
-            ])
+            items_lists = await asyncio.gather(
+                *[get_watchlist_items(wl["watchlist_id"], user_id) for wl in watchlists]
+            )
             for items in items_lists:
                 for item in items:
                     sym = item.get("symbol", "").upper()
-                    if sym and sym not in seen_symbols and len(seen_symbols) < self._max_symbols:
+                    if (
+                        sym
+                        and sym not in seen_symbols
+                        and len(seen_symbols) < self._max_symbols
+                    ):
                         seen_symbols.add(sym)
                         name = item.get("name", "")
                         itype = item.get("instrument_type", "")
                         lines.append(f"- {sym} ({name}) [{itype}] [watchlist]")
         except Exception as e:
-            logger.warning(f"[MARKET_INSIGHT] Failed to fetch watchlists for {user_id}: {e}")
+            logger.warning(
+                f"[MARKET_INSIGHT] Failed to fetch watchlists for {user_id}: {e}"
+            )
 
         # Portfolio holdings
         try:
             holdings = await get_user_portfolio(user_id)
             for h in holdings:
                 sym = h.get("symbol", "").upper()
-                if sym and sym not in seen_symbols and len(seen_symbols) < self._max_symbols:
+                if (
+                    sym
+                    and sym not in seen_symbols
+                    and len(seen_symbols) < self._max_symbols
+                ):
                     seen_symbols.add(sym)
                     name = h.get("name", "")
                     lines.append(f"- {sym} ({name}) [portfolio: {holding_position(h)}]")
@@ -613,7 +653,9 @@ class InsightService:
                     # Symbol already from watchlist — add portfolio info
                     lines.append(f"  ^ also in portfolio: {holding_position(h)}")
         except Exception as e:
-            logger.warning(f"[MARKET_INSIGHT] Failed to fetch portfolio for {user_id}: {e}")
+            logger.warning(
+                f"[MARKET_INSIGHT] Failed to fetch portfolio for {user_id}: {e}"
+            )
 
         return "\n".join(lines)
 
@@ -628,10 +670,12 @@ class InsightService:
         jobs: list[tuple[datetime, str]] = []
 
         # pre_market — every day
-        jobs.append((
-            datetime.combine(date, self._pre_market, tzinfo=self._tz),
-            "pre_market",
-        ))
+        jobs.append(
+            (
+                datetime.combine(date, self._pre_market, tzinfo=self._tz),
+                "pre_market",
+            )
+        )
 
         # market_update — weekdays only
         if is_weekday:
@@ -642,25 +686,21 @@ class InsightService:
                 t += timedelta(minutes=self._update_interval_min)
 
         # post_market — every day
-        jobs.append((
-            datetime.combine(date, self._post_market, tzinfo=self._tz),
-            "post_market",
-        ))
+        jobs.append(
+            (
+                datetime.combine(date, self._post_market, tzinfo=self._tz),
+                "post_market",
+            )
+        )
 
         jobs.sort(key=lambda x: x[0])
         return jobs
 
-    def _remaining_jobs(
-        self, now_et: datetime
-    ) -> list[tuple[datetime, str]]:
+    def _remaining_jobs(self, now_et: datetime) -> list[tuple[datetime, str]]:
         """Return today's jobs that are still in the future (>= now)."""
-        return [
-            (t, jtype) for t, jtype in self._todays_schedule(now_et) if t >= now_et
-        ]
+        return [(t, jtype) for t, jtype in self._todays_schedule(now_et) if t >= now_et]
 
-    def _next_job(
-        self, now_et: datetime
-    ) -> Optional[tuple[datetime, str]]:
+    def _next_job(self, now_et: datetime) -> Optional[tuple[datetime, str]]:
         """Return the next job to run (today or tomorrow)."""
         remaining = self._remaining_jobs(now_et)
         if remaining:
@@ -686,20 +726,24 @@ class InsightService:
         """
         try:
             now_et = datetime.now(self._tz)
-            hour = now_et.hour
-            if hour < 10:
-                catchup_type = "pre_market"
-            elif hour < 20:
-                catchup_type = "market_update"
-            else:
-                catchup_type = "post_market"
+            past = [
+                (run_at, jtype)
+                for run_at, jtype in self._todays_schedule(now_et)
+                if run_at <= now_et
+            ]
+            if not past:
+                logger.info("[MARKET_INSIGHT] Before today's first job: no catch-up")
+                return
 
-            # A restart on a weekend afternoon must not run the hourly update
-            # the weekend schedule leaves out.
-            if catchup_type not in {t for _, t in self._todays_schedule(now_et)}:
+            slot, catchup_type = past[-1]
+            # Catch up a slot only while its freshness window still covers it, so
+            # a restart mid-cycle never spends a brief on a stale slot and a
+            # weekend afternoon never invents one the schedule leaves out.
+            window = STALENESS_WINDOWS.get(catchup_type, timedelta(minutes=30))
+            if now_et - slot > window:
                 logger.info(
-                    f"[MARKET_INSIGHT] No {catchup_type} scheduled today "
-                    f"so no catch-up"
+                    f"[MARKET_INSIGHT] Latest job {catchup_type} at "
+                    f"{slot.strftime('%H:%M')} is past its window: no catch-up"
                 )
                 return
 
@@ -734,7 +778,7 @@ class InsightService:
             if wait_seconds > 0:
                 logger.info(
                     f"[MARKET_INSIGHT] Next: {job_type} at "
-                    f"{run_at.strftime('%H:%M')} ET "
+                    f"{run_at.strftime('%H:%M')} {_tz_label(run_at)} "
                     f"(in {wait_seconds:.0f}s)"
                 )
                 if await self._sleep_until_or_shutdown(run_at):
@@ -764,21 +808,22 @@ class InsightService:
     # Insight generation (system scheduled)
     # ------------------------------------------------------------------
 
-    async def _generate_insight(
-        self, job_type: str, now_et: datetime
-    ) -> None:
+    async def _generate_insight(self, job_type: str, now_et: datetime) -> None:
         """Generate a single market insight, unless another worker has the slot
         or a recent insight of this type already covers it."""
         # When auth is off (local dev / self-hosted), use the local dev user's
         # credentials so insights work without a system API key.
         from src.config.settings import HOST_MODE, LOCAL_DEV_USER_ID
+
         system_user_id = None if HOST_MODE == "platform" else LOCAL_DEV_USER_ID
 
         if system_user_id and await _no_key_serves(system_user_id):
             logger.info(f"[MARKET_INSIGHT] Skipping {job_type}: no model has a key yet")
             return
 
-        instruction = _build_instruction(job_type, now_et)
+        instruction = _build_instruction(
+            job_type, now_et, window_minutes=self._update_interval_min
+        )
         claim = await self._claim(job_type, instruction)
         if claim.holder_in_flight:
             claim = await self._outlast(claim, job_type, instruction)
@@ -837,7 +882,9 @@ class InsightService:
                     )
                 )
             except Exception:
-                logger.warning(f"[MARKET_INSIGHT] Failed to mark {insight_id} as failed")
+                logger.warning(
+                    f"[MARKET_INSIGHT] Failed to mark {insight_id} as failed"
+                )
         except Exception as e:
             elapsed_ms = int((time.monotonic() - start_time) * 1000)
             logger.error(
@@ -845,16 +892,18 @@ class InsightService:
                 exc_info=True,
             )
             try:
-                await asyncio.shield(
-                    insight_db.fail_market_insight(insight_id, str(e))
-                )
+                await asyncio.shield(insight_db.fail_market_insight(insight_id, str(e)))
             except Exception:
-                logger.warning(f"[MARKET_INSIGHT] Failed to mark {insight_id} as failed")
+                logger.warning(
+                    f"[MARKET_INSIGHT] Failed to mark {insight_id} as failed"
+                )
 
     def _in_flight_within(self) -> timedelta:
         return timedelta(seconds=self._generation_timeout) + IN_FLIGHT_SLACK
 
-    async def _claim(self, job_type: str, instruction: str) -> insight_db.SystemInsightClaim:
+    async def _claim(
+        self, job_type: str, instruction: str
+    ) -> insight_db.SystemInsightClaim:
         return await insight_db.claim_system_insight(
             job_type,
             fresh_within=STALENESS_WINDOWS.get(job_type, timedelta(minutes=30)),
@@ -885,7 +934,9 @@ class InsightService:
         try:
             return _extract_structured_output(raw_text)
         except ValueError:
-            logger.info("[MARKET_INSIGHT] Direct JSON parse failed, trying LLM fallback")
+            logger.info(
+                "[MARKET_INSIGHT] Direct JSON parse failed, trying LLM fallback"
+            )
             return await _llm_extract_fallback(raw_text, user_id=user_id)
 
 

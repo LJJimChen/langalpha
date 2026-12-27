@@ -14,9 +14,7 @@ from src.server.pack_api.db import get_db_connection
 
 logger = logging.getLogger(__name__)
 
-CARD_COLUMNS = (
-    "market_insight_id::text, type, headline, summary, topics, model, created_at, completed_at"
-)
+CARD_COLUMNS = "market_insight_id::text, type, headline, summary, topics, model, created_at, completed_at"
 ALL_COLUMNS = (
     "market_insight_id::text, user_id, type, status, headline, summary, content, "
     "topics, sources, model, error_message, generation_time_ms, metadata, "
@@ -197,21 +195,26 @@ async def get_market_insight(market_insight_id: str) -> Optional[dict]:
 
 async def get_todays_market_insights(
     user_id: Optional[str] = None,
+    *,
+    timezone_name: Optional[str] = None,
 ) -> list[dict]:
-    """Get all completed insights for today (America/New_York).
+    """Get all completed insights for today in ``timezone_name`` (default Asia/Shanghai).
 
     Returns card columns only, ordered newest first.
     When user_id is provided, returns UNION ALL of system insights (user_id IS NULL)
     and user's personal insights, each hitting its own partial index.
     System insights fall back to yesterday if none today; user insights do not.
     """
-    et = ZoneInfo("America/New_York")
-    today = datetime.now(et).date()
-    day_start = datetime.combine(today, datetime.min.time(), tzinfo=et).astimezone(
+    try:
+        tz = ZoneInfo(timezone_name or "Asia/Shanghai")
+    except Exception:  # unknown zone in a hand-edited config: fall back
+        tz = ZoneInfo("America/New_York")
+    today = datetime.now(tz).date()
+    day_start = datetime.combine(today, datetime.min.time(), tzinfo=tz).astimezone(
         timezone.utc
     )
     day_end = datetime.combine(
-        today + timedelta(days=1), datetime.min.time(), tzinfo=et
+        today + timedelta(days=1), datetime.min.time(), tzinfo=tz
     ).astimezone(timezone.utc)
 
     async with get_db_connection() as conn:
@@ -233,7 +236,7 @@ async def get_todays_market_insights(
             # System fallback: yesterday's most recent if none today
             if not system_rows:
                 yesterday_start = datetime.combine(
-                    today - timedelta(days=1), datetime.min.time(), tzinfo=et
+                    today - timedelta(days=1), datetime.min.time(), tzinfo=tz
                 ).astimezone(timezone.utc)
                 await cur.execute(
                     f"""

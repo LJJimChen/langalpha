@@ -480,13 +480,13 @@ cli_approvals:
 # =============================================================================
 market_insight:
   enabled: true
-  timezone: "America/New_York"
+  timezone: "Asia/Shanghai"      # Beijing time; briefs stay in the 08-24 day
   generation_timeout: 600         # Seconds before background generation times out
   max_symbols_context: 20         # Max symbols in personalized prompt context
   dedup_window_minutes: 5         # Dedup window for per-user insights
   schedule:
-    pre_market: "09:00"           # Overnight news (8 PM yesterday → 9 AM today)
-    post_market: "20:30"          # Daily recap (full day summary)
-    market_update_start: "10:00"  # Hourly updates start
-    market_update_end: "20:00"    # Hourly updates end (inclusive)
-    market_update_interval: 60    # Minutes between updates
+    pre_market: "08:00"           # Overnight US close + HK/A-share pre-open
+    post_market: "23:30"          # Day recap + US open / evening wrap
+    market_update_start: "11:30"  # Intraday updates start (HK/A-share midday)
+    market_update_end: "16:00"    # Intraday updates end (HK/A-share close)
+    market_update_interval: 240   # Minutes between updates (11:30, 15:30)

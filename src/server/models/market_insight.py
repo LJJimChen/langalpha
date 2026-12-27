@@ -20,10 +20,19 @@ class InsightNewsItem(BaseModel):
 class InsightOutputSchema(BaseModel):
     """Schema for structured extraction from the research agent's output."""
 
-    headline: str = Field(description="Concise headline capturing the dominant market theme (max 120 chars)")
-    summary: str = Field(description="2-3 sentence overview of the most important developments")
-    news_items: List[InsightNewsItem] = Field(description="Curated list of significant news stories")
-    topics: List[InsightTopic] = Field(description="3-5 key topic tags with trend direction")
+    headline: str = Field(
+        description="Concise headline capturing the dominant market theme (max 120 chars)"
+    )
+    summary: str = Field(
+        description="2-3 sentence English overview of the most important "
+        "developments, ending with its Chinese translation prefixed '中文：'"
+    )
+    news_items: List[InsightNewsItem] = Field(
+        description="Curated list of significant news stories"
+    )
+    topics: List[InsightTopic] = Field(
+        description="3-5 key topic tags with trend direction"
+    )
 
 
 class MarketInsightLatestResponse(BaseModel):
